@@ -1,0 +1,178 @@
+{
+  "name": "pos-billing-desktop",
+  "private": true,
+  "version": "0.3.0",
+  "description": "POS Billing Desktop \u2014 native LAN/USB thermal printing",
+  "author": "POS Soft",
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "node init && vite",
+    "build": "node init && tsc -b && vite build",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "preview": "vite preview",
+    "desktop:dev": "concurrently -k -n vite,electron -c cyan,magenta \"vite --host 127.0.0.1 --port 5173\" \"wait-on http://127.0.0.1:5173 && cross-env ELECTRON_RUN_AS_NODE= ELECTRON_DEV=1 VITE_DEV_SERVER_URL=http://127.0.0.1:5173 electron .\"",
+    "desktop:build": "tsc -b && cross-env DESKTOP_BUILD=1 vite build",
+    "desktop:start": "cross-env ELECTRON_RUN_AS_NODE= ELECTRON_DEV=0 electron .",
+    "desktop:pack": "npm run desktop:build && cross-env ELECTRON_RUN_AS_NODE= electron-builder --dir",
+    "desktop:dist": "npm run desktop:build && cross-env ELECTRON_RUN_AS_NODE= electron-builder",
+    "desktop:dist:mac": "npm run desktop:build && cross-env ELECTRON_RUN_AS_NODE= electron-builder --mac --x64 --arm64",
+    "desktop:dist:mac:intel": "npm run desktop:build && cross-env ELECTRON_RUN_AS_NODE= electron-builder --mac --x64",
+    "desktop:dist:mac:arm": "npm run desktop:build && cross-env ELECTRON_RUN_AS_NODE= electron-builder --mac --arm64",
+    "desktop:dist:win": "npm run desktop:build && cross-env ELECTRON_RUN_AS_NODE= electron-builder --win --x64",
+    "desktop:release": "node scripts/desktop-release.mjs all",
+    "desktop:release:win": "node scripts/desktop-release.mjs win",
+    "desktop:release:mac": "node scripts/desktop-release.mjs mac"
+  },
+  "build": {
+    "appId": "com.possoft.billing",
+    "productName": "POS Billing Desktop",
+    "copyright": "Copyright \u00a9 POS Soft",
+    "directories": {
+      "output": "release",
+      "buildResources": "electron/build"
+    },
+    "publish": [
+      {
+        "provider": "s3",
+        "bucket": "multizone-bucket-01",
+        "region": "ap-south-1",
+        "path": "pos-soft/pos-billing-desktop",
+        "acl": null
+      }
+    ],
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json",
+      "!electron/**/*.md",
+      "!electron/build/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "electron/print/windows-raw-print.ps1",
+        "to": "print/windows-raw-print.ps1"
+      },
+      {
+        "from": "electron/build/icon.png",
+        "to": "icon.png"
+      }
+    ],
+    "asarUnpack": [
+      "electron/print/windows-raw-print.ps1"
+    ],
+    "mac": {
+      "category": "public.app-category.business",
+      "icon": "electron/build/icon.png",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "identity": null,
+      "artifactName": "${productName}-${version}-mac-${arch}.${ext}"
+    },
+    "dmg": {
+      "contents": [
+        {
+          "x": 130,
+          "y": 220
+        },
+        {
+          "x": 410,
+          "y": 220,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    },
+    "win": {
+      "icon": "electron/build/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "${productName}-${version}-win-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "POS Billing Desktop"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Office",
+      "artifactName": "${productName}-${version}-linux-${arch}.${ext}"
+    }
+  },
+  "dependencies": {
+    "@reduxjs/toolkit": "^2.11.2",
+    "@tailwindcss/vite": "^4.2.4",
+    "@tanstack/react-query": "^5.100.14",
+    "axios": "^1.16.0",
+    "crypto-js": "^4.2.0",
+    "dexie": "^4.4.2",
+    "dexie-react-hooks": "^4.4.0",
+    "electron-updater": "^6.8.11",
+    "joi": "^18.2.1",
+    "lucide-react": "^1.20.0",
+    "pako": "^2.1.0",
+    "react": "^19.2.5",
+    "react-dom": "^19.2.5",
+    "react-hot-toast": "^2.6.0",
+    "react-icons": "^5.6.0",
+    "react-redux": "^9.2.0",
+    "react-router-dom": "^7.15.0",
+    "recharts": "^3.8.1",
+    "socket.io-client": "^4.8.3",
+    "tailwindcss": "^4.2.4"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/crypto-js": "^4.2.2",
+    "@types/node": "^24.12.3",
+    "@types/pako": "^2.0.4",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.0.1",
+    "concurrently": "^9.2.4",
+    "cross-env": "^10.1.0",
+    "electron": "^37.10.3",
+    "electron-builder": "^26.15.3",
+    "eslint": "^10.3.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.2",
+    "globals": "^17.6.0",
+    "typescript": "~6.0.2",
+    "typescript-eslint": "^8.59.2",
+    "vite": "^8.0.12",
+    "vite-plugin-pwa": "^1.3.0",
+    "vitest": "^5.0.5",
+    "wait-on": "^8.0.5",
+    "workbox-core": "^7.4.1",
+    "workbox-precaching": "^7.4.1",
+    "workbox-window": "^7.4.1"
+  }
+}
