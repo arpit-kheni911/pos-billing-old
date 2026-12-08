@@ -7,9 +7,10 @@ import { orderBoardQueue } from './OrderLiveCard';
 import { OrderDetailsModal } from './OrderDetailsModal';
 import { OrderAdvancedFilterModal } from './OrderAdvancedFilterModal';
 import type { Order } from './orderMockData';
-import { ConfirmDialog } from '../../ConfirmDialog';
+import { KotChangeReasonDialog } from '../../items/KotChangeReasonDialog';
 import { CaptainPickerModal } from '../CaptainPickerModal';
 import { useCancelOrder, useLiveOrders, useUpdateKotStatus } from '../../../hooks/useOrders';
+import { useBillingTwoFactor } from '../../../hooks/useBillingTwoFactor';
 import { mapOrderRecordToView } from '../../../utils/orderMapper';
 import {
   filterOrdersByCategory,
@@ -99,6 +100,10 @@ export function OrderView({ viewDetails, queue, onCounts }: OrderViewProps) {
     };
   }, [refetch]);
   const cancelOrder = useCancelOrder();
+  const { settings: twoFactorSettings } = useBillingTwoFactor();
+  const requireTwoFactorPin = twoFactorSettings.data
+    ? twoFactorSettings.data.enabled
+    : true;
 
   /** Open / in-progress orders only — paid & cancelled stay off the live board. */
   const records = useMemo(
@@ -140,7 +145,13 @@ export function OrderView({ viewDetails, queue, onCounts }: OrderViewProps) {
     if (!id) return;
     try {
       const res = await orderService.details(id, outletId);
-      if (res?.data) setSelectedOrder(mapOrderRecordToView(res.data as OrderRecord));
+      if (res?.data) {
+        setSelectedOrder(
+          mapOrderRecordToView(res.data as OrderRecord, {
+            includeCancelledItems: true,
+          }),
+        );
+      }
     } catch {
       /* keep summary */
     }
@@ -276,12 +287,12 @@ export function OrderView({ viewDetails, queue, onCounts }: OrderViewProps) {
     });
   };
 
-  const handleCancel = async () => {
+  const handleCancel = async (reason: string, pin?: string) => {
     if (!cancelTarget) return;
     const id = idByOrderNo.get(cancelTarget.orderNo);
     if (!id) return;
     try {
-      await cancelOrder.mutateAsync({ orderId: id });
+      await cancelOrder.mutateAsync({ orderId: id, reason, twoFactorPin: pin });
       toast.error(`Order #${cancelTarget.orderNo} cancelled.`);
       refetch();
     } catch {
@@ -351,14 +362,14 @@ export function OrderView({ viewDetails, queue, onCounts }: OrderViewProps) {
         onPrint={handlePrint}
       />
 
-      <ConfirmDialog
+      <KotChangeReasonDialog
         open={!!cancelTarget}
         title="Cancel Order"
-        message={`Are you sure you want to cancel Order #${cancelTarget?.orderNo}? This action cannot be undone.`}
+        message={`Enter a reason to cancel Order #${cancelTarget?.orderNo}. This action cannot be undone.`}
         confirmLabel="Cancel Order"
-        cancelLabel="Keep Order"
-        variant="danger"
-        onConfirm={handleCancel}
+        requirePin={requireTwoFactorPin}
+        loading={cancelOrder.isPending}
+        onConfirm={(reason, pin) => void handleCancel(reason, pin)}
         onCancel={() => setCancelTarget(null)}
       />
     </div>

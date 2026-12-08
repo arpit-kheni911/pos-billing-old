@@ -6,6 +6,7 @@ import { useHeldOrders, useCancelOrder } from '../hooks/useOrders';
 import { Button } from '../components/button/Button';
 import { KotChangeReasonDialog } from '../components/items/KotChangeReasonDialog';
 import type { OrderRecord } from '../services/order';
+import { useBillingTwoFactor } from '../hooks/useBillingTwoFactor';
 
 function formatHeldTime(iso?: string | null) {
   if (!iso) return '—';
@@ -87,6 +88,10 @@ export function HoldPage() {
   const navigate = useNavigate();
   const { data: heldOrders = [], isLoading, refetch } = useHeldOrders();
   const cancelOrder = useCancelOrder();
+  const { settings: twoFactorSettings } = useBillingTwoFactor();
+  const requireTwoFactorPin = twoFactorSettings.data
+    ? twoFactorSettings.data.enabled
+    : true;
   const busy = cancelOrder.isPending;
   const [cancelTarget, setCancelTarget] = useState<OrderRecord | null>(null);
 
@@ -96,7 +101,7 @@ export function HoldPage() {
     navigate('/items', { state: { orderId: order.id, fromHold: true } });
   };
 
-  const handleCancelConfirm = async (reason: string) => {
+  const handleCancelConfirm = async (reason: string, pin?: string) => {
     if (!cancelTarget) return;
     const trimmed = reason.trim();
     if (!trimmed) {
@@ -107,6 +112,7 @@ export function HoldPage() {
       await cancelOrder.mutateAsync({
         orderId: cancelTarget.id,
         reason: trimmed,
+        twoFactorPin: pin,
       });
       toast.error(`Cancelled ${cancelTarget.order_no}`);
       setCancelTarget(null);
@@ -177,9 +183,10 @@ export function HoldPage() {
         message="Enter a reason to cancel this held bill. This action cannot be undone."
         reasonPlaceholder="Why is this held bill being cancelled?"
         confirmLabel="Cancel order"
+        requirePin={requireTwoFactorPin}
         loading={busy}
-        onConfirm={(reason) => {
-          void handleCancelConfirm(reason);
+        onConfirm={(reason, pin) => {
+          void handleCancelConfirm(reason, pin);
         }}
         onCancel={() => {
           if (busy) return;

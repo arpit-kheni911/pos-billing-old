@@ -48,6 +48,8 @@ export interface SaveOrderPayload {
   no_of_persons?: number | null;
   discount_type?: 'flat' | 'percentage';
   discount_value?: number;
+  discount_reason?: string | null;
+  two_factor_pin?: string;
   tax_percent?: number | null;
   /** false = Include GST on bill; true = Exclude GST from grand total (prices include tax). */
   tax_included?: boolean;
@@ -108,6 +110,7 @@ export interface OrderRecord {
   discount_type: 'flat' | 'percentage';
   discount_value: number;
   discount_amount: number;
+  discount_reason?: string | null;
   tax_percent: number;
   tax_amount: number;
   tax_included?: boolean;
@@ -573,8 +576,16 @@ export const orderService = {
     return response.data;
   },
 
-  cancel: async (orderId: string, reason?: string, outlet_id?: string, permission = 'billing-delete') => {
-    const response = await http.post(`/order/${orderId}/cancel`, { data: { reason } }, {
+  cancel: async (
+    orderId: string,
+    reason?: string,
+    outlet_id?: string,
+    permission = 'billing-delete',
+    two_factor_pin?: string,
+  ) => {
+    const response = await http.post(`/order/${orderId}/cancel`, {
+      data: { reason, two_factor_pin },
+    }, {
       params: scopeParams(outlet_id),
       headers: perm(permission),
     });
