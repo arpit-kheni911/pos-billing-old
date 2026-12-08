@@ -265,8 +265,14 @@ export function useCancelOrder() {
   const outletId = useOutletId();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (args: { orderId: string; reason?: string }) => {
-      const res = await orderService.cancel(args.orderId, args.reason, outletId);
+    mutationFn: async (args: { orderId: string; reason?: string; twoFactorPin?: string }) => {
+      const res = await orderService.cancel(
+        args.orderId,
+        args.reason,
+        outletId,
+        'billing-delete',
+        args.twoFactorPin,
+      );
       return res.data;
     },
     onSuccess: () => {

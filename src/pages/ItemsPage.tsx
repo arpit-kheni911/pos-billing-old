@@ -34,6 +34,7 @@ import {
   useUpdateKotStatus,
   useCancelOrder,
 } from '../hooks/useOrders';
+import { useBillingTwoFactor } from '../hooks/useBillingTwoFactor';
 import { orderService } from '../services/order';
 import { tableService } from '../services/table';
 import type { OrderRecord, PaymentMethod, SaveOrderItem, SplitOrderPayload } from '../services/order';
@@ -82,6 +83,17 @@ export function ItemsPage() {
   const [tempTableDraft, setTempTableDraft] = useState('');
   const [discountType, setDiscountType] = useState<'flat' | 'percentage'>('flat');
   const [discountValue, setDiscountValue] = useState<number>(0);
+  const [discountReason, setDiscountReason] = useState('');
+  const [discountAuthorization, setDiscountAuthorization] = useState<{
+    orderId: string | null;
+    pin: string;
+  }>({ orderId: null, pin: '' });
+  const currentOrderId = currentOrder?.id ?? null;
+  const discountAuthorizationPin =
+    discountAuthorization.orderId === currentOrderId ? discountAuthorization.pin : '';
+  const setDiscountAuthorizationPin = (pin: string) => {
+    setDiscountAuthorization({ orderId: currentOrderId, pin });
+  };
   const [deliveryCharge, setDeliveryCharge] = useState<number>(0);
   const [taxIncluded, setTaxIncluded] = useState<boolean>(false);
   const [comment, setComment] = useState('');
@@ -243,6 +255,11 @@ export function ItemsPage() {
   const holdOrder = useHoldOrder();
   const updateKotStatus = useUpdateKotStatus();
   const cancelOrderMut = useCancelOrder();
+  const { settings: twoFactorSettings } = useBillingTwoFactor();
+  const requireTwoFactorPin = twoFactorSettings.data
+    ? twoFactorSettings.data.enabled
+    : true;
+
   const { data: printerDefaults } = usePrinterDefaults();
   const { data: activePrinters = [] } = usePrinters(true);
   const effectiveOrderType =
@@ -463,12 +480,14 @@ export function ItemsPage() {
   const resetOrder = useCallback(() => {
     setCartItems([]);
     setCurrentOrder(null);
+    setDiscountAuthorization({ orderId: null, pin: '' });
     setSelectedTableId(null);
     setTableLabel(undefined);
     setTempTableLabel('');
     setTempTableDraft('');
     setDiscountType('flat');
     setDiscountValue(0);
+    setDiscountReason('');
     setDeliveryCharge(0);
     setTaxIncluded(false);
     setServiceTaxPercent(0);
@@ -655,6 +674,7 @@ export function ItemsPage() {
     setCurrentOrder(order);
     setDiscountType(order.discount_type || 'flat');
     setDiscountValue(Math.max(0, Number(order.discount_value) || 0));
+    setDiscountReason(order.discount_reason || '');
     setDeliveryCharge(Math.max(0, Number(order.delivery_charge) || 0));
     setComment(order.notes || '');
     setTaxIncluded(Boolean(order.tax_included));
@@ -982,6 +1002,8 @@ export function ItemsPage() {
       itemsOverride?: CartItem[],
       options?: {
         cancelReason?: string;
+        discountReason?: string;
+        discountPin?: string;
         tableId?: string;
         assignment?: TempTableAssignment;
         /** Append this cart onto an open temporary-table order. Keeps that bill's header. */
@@ -991,6 +1013,12 @@ export function ItemsPage() {
       const mergeOrder = options?.mergeOrder;
       const items = itemsOverride ?? cartItems;
       const orderIdForSave = mergeOrder?.id || currentOrder?.id;
+      const discountValueForSave = mergeOrder
+        ? Number(mergeOrder.discount_value) || 0
+        : discountValue;
+      const discountReasonForSave = mergeOrder
+        ? mergeOrder.discount_reason
+        : options?.discountReason ?? discountReason;
       if (!items.length && !orderIdForSave) {
       toast.error('Cart is empty');
       return null;
@@ -1050,6 +1078,10 @@ export function ItemsPage() {
       })(),
       discount_type: mergeOrder ? mergeOrder.discount_type : discountType,
       discount_value: mergeOrder ? Number(mergeOrder.discount_value) || 0 : discountValue,
+      discount_reason:
+        discountValueForSave > 0 ? discountReasonForSave || undefined : null,
+      two_factor_pin:
+        options?.discountPin || discountAuthorizationPin || undefined,
       delivery_charge: mergeOrder ? Number(mergeOrder.delivery_charge) || 0 : deliveryCharge,
         tax_percent: mergeOrder ? Number(mergeOrder.tax_percent) || 0 : totals.effectiveTaxPercent,
         tax_included: mergeOrder ? Boolean(mergeOrder.tax_included) : taxIncluded,
@@ -1064,11 +1096,17 @@ export function ItemsPage() {
           currentOrder?.payment_status === 'paid',
         items: buildPayloadItems(items),
     });
+      setDiscountAuthorization({ orderId: currentOrderId, pin: '' });
       if (order.status === 'cancelled') {
         resetOrder();
         return order;
       }
     syncCartFromOrder(order);
+      if (order.discount_reason == null) {
+        setDiscountReason(
+          discountValueForSave > 0 ? discountReasonForSave || '' : '',
+        );
+      }
     if (wasHeld && order.status !== 'held') {
       const tableNo =
         order.table?.table_no || order.temp_table_label || tableLabel || selectedTableId;
@@ -1099,6 +1137,9 @@ export function ItemsPage() {
       customer,
       discountType,
       discountValue,
+      discountReason,
+      discountAuthorizationPin,
+      currentOrderId,
       deliveryCharge,
       totals.effectiveTaxPercent,
       taxIncluded,
@@ -1908,7 +1949,7 @@ export function ItemsPage() {
     setCancelOrderOpen(true);
   };
 
-  const handleCancelOrderConfirm = async (reason: string) => {
+  const handleCancelOrderConfirm = async (reason: string, pin?: string) => {
     if (!currentOrder?.id) return;
     const trimmed = reason.trim();
     if (!trimmed) {
@@ -1920,6 +1961,7 @@ export function ItemsPage() {
       await cancelOrderMut.mutateAsync({
         orderId: currentOrder.id,
         reason: trimmed,
+        twoFactorPin: pin,
       });
       toast.success(
         `Order #${currentOrder.bill_no ?? currentOrder.order_no} cancelled`,
@@ -1971,11 +2013,15 @@ export function ItemsPage() {
     }
   };
 
-  const handleSaveSummary = (): Promise<boolean> =>
+  const handleSaveSummary = (summaryDiscountReason?: string, pin?: string): Promise<boolean> =>
     new Promise((resolve) => {
       requestWithKotReason({ kind: 'save-summary', resolveSummary: resolve }, async (cancelReason) => {
         try {
-          const order = await doSave(undefined, { cancelReason });
+          const order = await doSave(undefined, {
+            cancelReason,
+            discountReason: summaryDiscountReason ?? discountReason,
+            discountPin: pin,
+          });
           if (!order) return false;
           toast.success('Billing changes saved');
           return true;
@@ -2584,7 +2630,13 @@ export function ItemsPage() {
           }}
           discountType={discountType}
           discountValue={discountValue}
+          discountReason={discountReason}
+          onDiscountReasonChange={setDiscountReason}
+          discountAuthorizationPin={discountAuthorizationPin}
+          onDiscountAuthorizationPinChange={setDiscountAuthorizationPin}
+          twoFactorEnabled={requireTwoFactorPin}
           onDiscountChange={(type, value) => {
+            setDiscountAuthorizationPin('');
             setDiscountType(type);
             setDiscountValue(
               Math.min(type === 'percentage' ? 100 : totals.subtotal, Math.max(0, value || 0)),
@@ -2703,9 +2755,10 @@ export function ItemsPage() {
         }
         message="Enter a reason to cancel this order. This cannot be undone."
         confirmLabel="Cancel Order"
+        requirePin={requireTwoFactorPin}
         loading={kotEditBusy || cancelOrderMut.isPending}
-        onConfirm={(reason) => {
-          void handleCancelOrderConfirm(reason);
+        onConfirm={(reason, pin) => {
+          void handleCancelOrderConfirm(reason, pin);
         }}
         onCancel={() => {
           if (kotEditBusy || cancelOrderMut.isPending) return;

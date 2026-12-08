@@ -127,13 +127,30 @@ export function OrderDetailsModal({ order, open, onClose, onPrint }: OrderDetail
                 {order.items.map((item) => (
                   <div
                     key={item.id}
-                    className="px-3 py-2.5 grid grid-cols-[1fr_auto_auto_auto] gap-4 items-start text-[12px] text-gray-800"
+                    className={`px-3 py-2.5 grid grid-cols-[1fr_auto_auto_auto] gap-4 items-start text-[12px] text-gray-800 ${
+                      item.status === 'cancelled' ? 'bg-red-50/70' : ''
+                    }`}
                   >
                     <div className="flex flex-col min-w-0">
-                      <span className="font-bold truncate text-gray-900">{item.name}</span>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className={`font-bold truncate ${
+                            item.status === 'cancelled'
+                              ? 'text-gray-500 line-through'
+                              : 'text-gray-900'
+                          }`}
+                        >
+                          {item.name}
+                        </span>
+                        {item.status === 'cancelled' && (
+                          <span className="shrink-0 rounded bg-red-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-red-700">
+                            Cancelled
+                          </span>
+                        )}
+                      </div>
                       {item.note && (
                         <span className="text-[10px] text-[#7B1125] font-semibold italic mt-0.5">
-                          [Request: {item.note}]
+                          [{item.status === 'cancelled' ? 'Cancellation note' : 'Request'}: {item.note}]
                         </span>
                       )}
                     </div>

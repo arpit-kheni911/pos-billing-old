@@ -5,6 +5,7 @@ export interface OrderItem {
   price: number;
   total: number;
   note?: string;
+  status?: 'cancelled';
 }
 
 export type OrderStatus = 'Saved' | 'Printed' | 'Cancelled' | 'Paid';

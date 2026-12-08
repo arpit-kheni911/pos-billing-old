@@ -59,7 +59,10 @@ const paymentLabel = (order: OrderRecord): string => {
 };
 
 /** Maps a backend OrderRecord onto the Order shape used by the orders/live views. */
-export function mapOrderRecordToView(order: OrderRecord): Order {
+export function mapOrderRecordToView(
+  order: OrderRecord,
+  options: { includeCancelledItems?: boolean } = {},
+): Order {
   const captainName = order.captain
     ? [order.captain.first_name, order.captain.last_name].filter(Boolean).join(' ') || undefined
     : undefined;
@@ -92,13 +95,14 @@ export function mapOrderRecordToView(order: OrderRecord): Order {
     status: STATUS_MAP[order.status] || 'Saved',
     biller: 'Billing',
     items: (order.items || [])
-      .filter((oi) => oi.status !== 'cancelled')
+      .filter((oi) => options.includeCancelledItems || oi.status !== 'cancelled')
       .map((oi) => ({
         id: oi.id,
         name: oi.variant_name ? `${oi.name} (${oi.variant_name})` : oi.name,
         qty: oi.quantity,
         price: Number(oi.unit_price) + Number(oi.addons_total),
         total: Number(oi.line_total),
+        status: oi.status === 'cancelled' ? 'cancelled' : undefined,
         note: (oi.modifiers || []).map((m) => (m.quantity > 1 ? `${m.name} x${m.quantity}` : m.name)).join(', ') || oi.notes || undefined,
       })),
   };

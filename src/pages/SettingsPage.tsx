@@ -10,6 +10,7 @@ import {
   Clock,
   Lock,
   X,
+  ShieldCheck,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAppSelector } from '../store/hooks';
@@ -17,10 +18,14 @@ import {
   IDLE_TIMEOUT_OPTIONS,
   useIdleTimeoutPreference,
 } from '../hooks/useIdleLock';
+import { useBillingTwoFactor } from '../hooks/useBillingTwoFactor';
 
 export function SettingsPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const hasPasscode = useAppSelector((s) => s.auth.user?.has_passcode);
+  const user = useAppSelector((s) => s.auth.user);
+  const isMainBillingUser = user?.role_short_name === 'billing_manager';
+  const { settings: twoFactorSettings, toggle: toggleTwoFactor } = useBillingTwoFactor();
   const { minutes, setIdleTimeout } = useIdleTimeoutPreference();
 
   // List of settings configuration items (static visual cards)
@@ -67,6 +72,15 @@ export function SettingsPage() {
       description: 'Configure phone validation and dues.',
       icon: <User className="w-5 h-5 text-[#7B1125]" />,
     },
+    ...(isMainBillingUser
+      ? [{
+          id: 'two-factor-reason',
+          section: 'billing',
+          title: '2FA Reason',
+          description: 'Require the outlet PIN and a reason when cancelling bills or applying discounts.',
+          icon: <ShieldCheck className="w-5 h-5 text-[#7B1125]" />,
+        }]
+      : []),
     {
       id: 'online_order',
       section: 'online',
@@ -175,6 +189,84 @@ export function SettingsPage() {
                         Set a 4-digit passcode first — lock only runs when a passcode exists.
                       </p>
                     )}
+                  </div>
+                ) : item.id === 'two-factor-reason' ? (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between gap-4 p-4 bg-white border border-gray-200/80 rounded-2xl md:col-span-2"
+                  >
+                    <div className="flex items-center gap-4 min-w-0">
+                      <div className="w-12 h-12 bg-[#7B1125]/5 rounded-xl flex items-center justify-center shrink-0">
+                        {item.icon}
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="font-bold text-[14px] text-gray-800 tracking-wide">
+                          {item.title}
+                        </h3>
+                        <p className="text-[11.5px] text-gray-500 mt-0.5">
+                          {twoFactorSettings.data?.pin_configured
+                            ? item.description
+                            : 'Ask the main outlet admin to set a 4-digit PIN in the admin panel first.'}
+                        </p>
+                        {twoFactorSettings.isError && (
+                          <p className="mt-1 text-[11px] text-red-600">
+                            Could not load 2FA status. Retry before changing it.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {twoFactorSettings.isError ? (
+                        <button
+                          type="button"
+                          onClick={() => void twoFactorSettings.refetch()}
+                          className="text-[11px] font-semibold text-[#7B1125]"
+                        >
+                          Retry
+                        </button>
+                      ) : (
+                        <>
+                          <span className="text-[11px] font-semibold text-gray-600">
+                            {twoFactorSettings.data?.enabled ? 'Enabled' : 'Disabled'}
+                          </span>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={Boolean(twoFactorSettings.data?.enabled)}
+                            disabled={
+                              !twoFactorSettings.data?.can_manage ||
+                              !twoFactorSettings.data?.pin_configured ||
+                              twoFactorSettings.isLoading ||
+                              toggleTwoFactor.isPending
+                            }
+                            onClick={() =>
+                              toggleTwoFactor.mutate(!twoFactorSettings.data?.enabled, {
+                                onError: (error) => {
+                                  const message =
+                                    typeof error === 'object' &&
+                                    error &&
+                                    'response' in error
+                                      ? (error as { response?: { data?: { message?: string } } }).response?.data?.message
+                                      : undefined;
+                                  toast.error(message || 'Could not update 2FA setting');
+                                },
+                                onSuccess: (result) =>
+                                  toast.success(`2FA ${result.enabled ? 'enabled' : 'disabled'}`),
+                              })
+                            }
+                            className={`relative h-6 w-11 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                              twoFactorSettings.data?.enabled ? 'bg-[#7B1125]' : 'bg-gray-300'
+                            }`}
+                          >
+                            <span
+                              className={`absolute top-1 h-4 w-4 rounded-full bg-white transition-transform ${
+                                twoFactorSettings.data?.enabled ? 'translate-x-6' : 'translate-x-1'
+                              }`}
+                            />
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
                 ) : (
                 <div

@@ -17,6 +17,7 @@ import { OrderTable } from '../components/orders/OrderView/OrderTable';
 import { OrderDetailsModal } from '../components/orders/OrderView/OrderDetailsModal';
 import { CaptainPickerModal } from '../components/orders/CaptainPickerModal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { KotChangeReasonDialog } from '../components/items/KotChangeReasonDialog';
 import { Button } from '../components/button/Button';
 import { CustomSelect } from '../components/CustomSelect';
 import { useOrderList, useCancelOrder } from '../hooks/useOrders';
@@ -26,6 +27,7 @@ import type { OrderRecord } from '../services/order';
 import { useOutletId } from '../hooks/useBillingData';
 import { useAppSelector } from '../store/hooks';
 import { usePrinterDefaults } from '../hooks/usePrinters';
+import { useBillingTwoFactor } from '../hooks/useBillingTwoFactor';
 import { printBillWithStationPriority } from '../utils/stationPrint';
 import { getToastErrorMessage } from '../utils/toastError';
 
@@ -83,6 +85,10 @@ export default function LiveViewPage() {
     isFetching: ordersFetching,
   } = useOrderList({ limit: 200 });
   const cancelOrder = useCancelOrder();
+  const { settings: twoFactorSettings } = useBillingTwoFactor();
+  const requireTwoFactorPin = twoFactorSettings.data
+    ? twoFactorSettings.data.enabled
+    : true;
 
   const handleRefreshOrders = async () => {
     try {
@@ -101,13 +107,17 @@ export default function LiveViewPage() {
     );
     return m;
   }, [records]);
-  const orders = useMemo<Order[]>(() => records.map(mapOrderRecordToView), [records]);
+  const orders = useMemo<Order[]>(
+    () => records.map((record) => mapOrderRecordToView(record)),
+    [records],
+  );
 
   // Modal States
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [cancelOrderTarget, setCancelOrderTarget] = useState<Order | null>(null);
   const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState(false);
+  const [isCancelReasonOpen, setIsCancelReasonOpen] = useState(false);
   const [captainTarget, setCaptainTarget] = useState<Order | null>(null);
 
   // Toggle status filter
@@ -130,12 +140,18 @@ export default function LiveViewPage() {
     setIsCancelConfirmOpen(true);
   };
 
-  const handleCancelOrder = async () => {
+  const handleCancelOrder = async (reason: string, pin?: string) => {
     if (!cancelOrderTarget) return;
     const id = idByOrderNo.get(cancelOrderTarget.orderNo);
     if (!id) return;
+    const trimmedReason = reason.trim();
+    if (!trimmedReason) return;
     try {
-      await cancelOrder.mutateAsync({ orderId: id });
+      await cancelOrder.mutateAsync({
+        orderId: id,
+        reason: trimmedReason,
+        twoFactorPin: pin,
+      });
       toast.success(`Order #${cancelOrderTarget.orderNo} has been cancelled.`);
       void refetch();
     } catch (error) {
@@ -147,6 +163,7 @@ export default function LiveViewPage() {
       );
     } finally {
       setIsCancelConfirmOpen(false);
+      setIsCancelReasonOpen(false);
       setCancelOrderTarget(null);
     }
   };
@@ -196,7 +213,13 @@ export default function LiveViewPage() {
     if (!id) return;
     try {
       const res = await orderService.details(id, outletId);
-      if (res?.data) setSelectedOrder(mapOrderRecordToView(res.data as OrderRecord));
+      if (res?.data) {
+        setSelectedOrder(
+          mapOrderRecordToView(res.data as OrderRecord, {
+            includeCancelledItems: true,
+          }),
+        );
+      }
     } catch {
       /* keep the summary row already shown */
     }
@@ -560,9 +583,30 @@ export default function LiveViewPage() {
         confirmLabel="Cancel Order"
         cancelLabel="Keep Order"
         variant="danger"
-        onConfirm={handleCancelOrder}
+        onConfirm={() => {
+          setIsCancelConfirmOpen(false);
+          setIsCancelReasonOpen(true);
+        }}
         onCancel={() => {
           setIsCancelConfirmOpen(false);
+          setCancelOrderTarget(null);
+        }}
+      />
+
+      <KotChangeReasonDialog
+        open={isCancelReasonOpen}
+        title={`Cancel Order #${cancelOrderTarget?.orderNo ?? ''}`}
+        message="Enter a reason to cancel this order. This action cannot be undone."
+        reasonPlaceholder="Why is this order being cancelled?"
+        confirmLabel="Cancel Order"
+        requirePin={requireTwoFactorPin}
+        loading={cancelOrder.isPending}
+        onConfirm={(reason, pin) => {
+          void handleCancelOrder(reason, pin);
+        }}
+        onCancel={() => {
+          if (cancelOrder.isPending) return;
+          setIsCancelReasonOpen(false);
           setCancelOrderTarget(null);
         }}
       />
