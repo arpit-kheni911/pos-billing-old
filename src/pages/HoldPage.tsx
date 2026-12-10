@@ -6,7 +6,6 @@ import { useHeldOrders, useCancelOrder } from '../hooks/useOrders';
 import { Button } from '../components/button/Button';
 import { KotChangeReasonDialog } from '../components/items/KotChangeReasonDialog';
 import type { OrderRecord } from '../services/order';
-import { useBillingTwoFactor } from '../hooks/useBillingTwoFactor';
 
 function formatHeldTime(iso?: string | null) {
   if (!iso) return '—';
@@ -88,10 +87,6 @@ export function HoldPage() {
   const navigate = useNavigate();
   const { data: heldOrders = [], isLoading, refetch } = useHeldOrders();
   const cancelOrder = useCancelOrder();
-  const { settings: twoFactorSettings } = useBillingTwoFactor();
-  const requireTwoFactorPin = twoFactorSettings.data
-    ? twoFactorSettings.data.enabled
-    : true;
   const busy = cancelOrder.isPending;
   const [cancelTarget, setCancelTarget] = useState<OrderRecord | null>(null);
 
@@ -183,11 +178,8 @@ export function HoldPage() {
         message="Enter a reason to cancel this held bill. This action cannot be undone."
         reasonPlaceholder="Why is this held bill being cancelled?"
         confirmLabel="Cancel order"
-        requirePin={requireTwoFactorPin}
         loading={busy}
-        onConfirm={(reason, pin) => {
-          void handleCancelConfirm(reason, pin);
-        }}
+        onConfirm={handleCancelConfirm}
         onCancel={() => {
           if (busy) return;
           setCancelTarget(null);

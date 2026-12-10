@@ -27,7 +27,6 @@ import type { OrderRecord } from '../services/order';
 import { useOutletId } from '../hooks/useBillingData';
 import { useAppSelector } from '../store/hooks';
 import { usePrinterDefaults } from '../hooks/usePrinters';
-import { useBillingTwoFactor } from '../hooks/useBillingTwoFactor';
 import { printBillWithStationPriority } from '../utils/stationPrint';
 import { getToastErrorMessage } from '../utils/toastError';
 
@@ -85,10 +84,6 @@ export default function LiveViewPage() {
     isFetching: ordersFetching,
   } = useOrderList({ limit: 200 });
   const cancelOrder = useCancelOrder();
-  const { settings: twoFactorSettings } = useBillingTwoFactor();
-  const requireTwoFactorPin = twoFactorSettings.data
-    ? twoFactorSettings.data.enabled
-    : true;
 
   const handleRefreshOrders = async () => {
     try {
@@ -599,11 +594,8 @@ export default function LiveViewPage() {
         message="Enter a reason to cancel this order. This action cannot be undone."
         reasonPlaceholder="Why is this order being cancelled?"
         confirmLabel="Cancel Order"
-        requirePin={requireTwoFactorPin}
         loading={cancelOrder.isPending}
-        onConfirm={(reason, pin) => {
-          void handleCancelOrder(reason, pin);
-        }}
+        onConfirm={handleCancelOrder}
         onCancel={() => {
           if (cancelOrder.isPending) return;
           setIsCancelReasonOpen(false);

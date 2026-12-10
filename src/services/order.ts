@@ -538,13 +538,14 @@ export const orderService = {
     outlet_id?: string,
     permission = 'kot-update',
     reason?: string,
+    two_factor_pin?: string,
   ) => {
     const response = await http.post(
       `/order/kot/${kotId}/status`,
       {
         data: {
           status,
-          ...(status === 'cancelled' && reason ? { reason } : {}),
+          ...(status === 'cancelled' && reason ? { reason, two_factor_pin } : {}),
         },
       },
       {
