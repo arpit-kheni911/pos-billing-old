@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { Button, type ButtonProps } from '../button/Button';
 import { ModalLayer } from './ModalLayer';
+import { dialogBackdropClass } from './dialogStyles';
 
 const SIZE_CLASS = {
   sm: 'max-w-sm',
@@ -61,7 +62,7 @@ export function Dialog({
     <>
       <button
         type="button"
-        className="absolute inset-0 bg-black/40 backdrop-blur-[1px]"
+        className={`absolute inset-0 ${dialogBackdropClass}`}
         onClick={closeDisabled ? undefined : onClose}
         aria-label="Close"
         tabIndex={stacked ? -1 : undefined}

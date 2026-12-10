@@ -2,6 +2,7 @@ import { useId, useRef, useState } from 'react';
 import { Lock } from 'lucide-react';
 import { Button } from '../button/Button';
 import { ModalLayer } from '../dialog/ModalLayer';
+import { dialogBackdropClass } from '../dialog/dialogStyles';
 
 type Props = {
   onConfirm: (pin: string) => void | Promise<unknown>;
@@ -37,7 +38,7 @@ export function ReasonPinDialog({ onConfirm, onCancel }: Props) {
   };
 
   return (
-    <ModalLayer className="flex items-center justify-center bg-[#7B1125]/20 backdrop-blur-md p-4">
+    <ModalLayer className={`flex items-center justify-center p-4 ${dialogBackdropClass}`}>
       <div
         role="dialog"
         aria-modal="true"
