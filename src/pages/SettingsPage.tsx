@@ -25,7 +25,7 @@ export function SettingsPage() {
   const hasPasscode = useAppSelector((s) => s.auth.user?.has_passcode);
   const user = useAppSelector((s) => s.auth.user);
   const isMainBillingUser = user?.role_short_name === 'billing_manager';
-  const { settings: twoFactorSettings, toggle: toggleTwoFactor } = useBillingTwoFactor();
+  const { settings: twoFactorSettings } = useBillingTwoFactor();
   const { minutes, setIdleTimeout } = useIdleTimeoutPreference();
 
   // List of settings configuration items (static visual cards)
@@ -77,7 +77,7 @@ export function SettingsPage() {
           id: 'two-factor-reason',
           section: 'billing',
           title: '2FA Reason',
-          description: 'Require the outlet PIN and a reason when cancelling bills or applying discounts.',
+          description: 'The outlet PIN is required for billing actions that need a reason.',
           icon: <ShieldCheck className="w-5 h-5 text-[#7B1125]" />,
         }]
       : []),
@@ -210,7 +210,7 @@ export function SettingsPage() {
                         </p>
                         {twoFactorSettings.isError && (
                           <p className="mt-1 text-[11px] text-red-600">
-                            Could not load 2FA status. Retry before changing it.
+                            Could not load 2FA status.
                           </p>
                         )}
                       </div>
@@ -225,46 +225,9 @@ export function SettingsPage() {
                           Retry
                         </button>
                       ) : (
-                        <>
-                          <span className="text-[11px] font-semibold text-gray-600">
-                            {twoFactorSettings.data?.enabled ? 'Enabled' : 'Disabled'}
-                          </span>
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={Boolean(twoFactorSettings.data?.enabled)}
-                            disabled={
-                              !twoFactorSettings.data?.can_manage ||
-                              !twoFactorSettings.data?.pin_configured ||
-                              twoFactorSettings.isLoading ||
-                              toggleTwoFactor.isPending
-                            }
-                            onClick={() =>
-                              toggleTwoFactor.mutate(!twoFactorSettings.data?.enabled, {
-                                onError: (error) => {
-                                  const message =
-                                    typeof error === 'object' &&
-                                    error &&
-                                    'response' in error
-                                      ? (error as { response?: { data?: { message?: string } } }).response?.data?.message
-                                      : undefined;
-                                  toast.error(message || 'Could not update 2FA setting');
-                                },
-                                onSuccess: (result) =>
-                                  toast.success(`2FA ${result.enabled ? 'enabled' : 'disabled'}`),
-                              })
-                            }
-                            className={`relative h-6 w-11 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                              twoFactorSettings.data?.enabled ? 'bg-[#7B1125]' : 'bg-gray-300'
-                            }`}
-                          >
-                            <span
-                              className={`absolute top-1 h-4 w-4 rounded-full bg-white transition-transform ${
-                                twoFactorSettings.data?.enabled ? 'translate-x-6' : 'translate-x-1'
-                              }`}
-                            />
-                          </button>
-                        </>
+                        <span className="text-[11px] font-semibold text-gray-600">
+                          {twoFactorSettings.isLoading ? 'Loading...' : twoFactorSettings.data?.pin_configured ? 'PIN configured' : 'PIN not configured'}
+                        </span>
                       )}
                     </div>
                   </div>

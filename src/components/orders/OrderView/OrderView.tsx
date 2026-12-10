@@ -10,7 +10,6 @@ import type { Order } from './orderMockData';
 import { KotChangeReasonDialog } from '../../items/KotChangeReasonDialog';
 import { CaptainPickerModal } from '../CaptainPickerModal';
 import { useCancelOrder, useLiveOrders, useUpdateKotStatus } from '../../../hooks/useOrders';
-import { useBillingTwoFactor } from '../../../hooks/useBillingTwoFactor';
 import { mapOrderRecordToView } from '../../../utils/orderMapper';
 import {
   filterOrdersByCategory,
@@ -100,10 +99,6 @@ export function OrderView({ viewDetails, queue, onCounts }: OrderViewProps) {
     };
   }, [refetch]);
   const cancelOrder = useCancelOrder();
-  const { settings: twoFactorSettings } = useBillingTwoFactor();
-  const requireTwoFactorPin = twoFactorSettings.data
-    ? twoFactorSettings.data.enabled
-    : true;
 
   /** Open / in-progress orders only — paid & cancelled stay off the live board. */
   const records = useMemo(
@@ -367,9 +362,8 @@ export function OrderView({ viewDetails, queue, onCounts }: OrderViewProps) {
         title="Cancel Order"
         message={`Enter a reason to cancel Order #${cancelTarget?.orderNo}. This action cannot be undone.`}
         confirmLabel="Cancel Order"
-        requirePin={requireTwoFactorPin}
         loading={cancelOrder.isPending}
-        onConfirm={(reason, pin) => void handleCancel(reason, pin)}
+        onConfirm={handleCancel}
         onCancel={() => setCancelTarget(null)}
       />
     </div>
