@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useId, useRef, useState } from 'react';
 import { Lock } from 'lucide-react';
-import { useAppSelector } from '../../store/hooks';
-import { PinKeypad } from '../PinKeypad';
+import { Button } from '../button/Button';
+import { ModalLayer } from '../dialog/ModalLayer';
 
 type Props = {
   onConfirm: (pin: string) => void | Promise<unknown>;
@@ -10,21 +9,11 @@ type Props = {
 };
 
 export function ReasonPinDialog({ onConfirm, onCancel }: Props) {
-  const locked = useAppSelector((state) => state.auth.locked);
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const submitting = useRef(false);
-  const panel = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (locked) return;
-    const previousFocus = document.activeElement;
-    panel.current?.focus();
-    return () => {
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
-    };
-  }, [locked]);
+  const inputId = useId();
 
   const submit = async () => {
     if (submitting.current) return;
@@ -47,38 +36,18 @@ export function ReasonPinDialog({ onConfirm, onCancel }: Props) {
     }
   };
 
-  const addDigit = (digit: string) => {
-    if (submitting.current) return;
-    setError('');
-    setPin((previous) => previous.length < 4 ? previous + digit : previous);
-  };
-
-  const removeDigit = () => {
-    if (submitting.current) return;
-    setError('');
-    setPin((previous) => previous.slice(0, -1));
-  };
-
-  if (locked) return null;
-
-  return createPortal(
-    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-[#7B1125]/20 backdrop-blur-md p-4">
+  return (
+    <ModalLayer className="flex items-center justify-center bg-[#7B1125]/20 backdrop-blur-md p-4">
       <div
-        ref={panel}
         role="dialog"
         aria-modal="true"
         aria-label="Outlet PIN verification"
-        tabIndex={-1}
         className="w-full max-w-[360px] bg-white rounded-[28px] shadow-2xl p-6 max-h-[90vh] overflow-y-auto outline-none"
         onKeyDown={(event) => {
-          if (event.defaultPrevented) return;
-          if (/^\d$/.test(event.key)) addDigit(event.key);
-          else if (event.key === 'Backspace') removeDigit();
-          else if (event.key === 'Enter' && event.target === event.currentTarget) void submit();
-          else if (event.key === 'Escape' && !submitting.current) onCancel();
-          else return;
+          if (event.defaultPrevented || event.key !== 'Escape' || submitting.current) return;
           event.preventDefault();
           event.stopPropagation();
+          onCancel();
         }}
       >
         <div className="mb-4 text-center">
@@ -88,26 +57,48 @@ export function ReasonPinDialog({ onConfirm, onCancel }: Props) {
           </h2>
           <p className="mt-2 text-sm text-gray-500">Enter the outlet PIN to authorize this action.</p>
         </div>
-        <div className="mt-4 flex flex-col items-center text-[#7B1125]">
-          <PinKeypad
-            passcode={pin}
-            error={error}
-            verifying={busy}
-            handleNumber={addDigit}
-            handleDelete={removeDigit}
-            handleSubmit={() => void submit()}
-          />
-          <button
-            type="button"
-            onClick={onCancel}
+        <form
+          className="mt-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+        >
+          <label htmlFor={inputId} className="block text-[11px] font-semibold text-gray-700">
+            Enter PIN
+          </label>
+          <input
+            data-modal-focus
+            id={inputId}
+            type="password"
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={4}
+            value={pin}
             disabled={busy}
-            className="mt-6 text-sm font-medium text-gray-500 hover:text-[#7B1125] disabled:opacity-50"
-          >
-            Cancel
-          </button>
-        </div>
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? inputId + '-error' : undefined}
+            onChange={(event) => {
+              setError('');
+              setPin(event.target.value.replace(/\D/g, '').slice(0, 4));
+            }}
+            className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-[#7B1125] focus:outline-none"
+          />
+          {error && (
+            <p id={inputId + '-error'} role="alert" className="mt-2 text-xs font-medium text-red-600">
+              {error}
+            </p>
+          )}
+          <div className="mt-5 flex justify-end gap-2">
+            <Button variant="outline" onClick={onCancel} disabled={busy}>
+              Cancel
+            </Button>
+            <Button type="submit" isLoading={busy}>
+              {busy ? 'Verifying...' : 'Verify PIN'}
+            </Button>
+          </div>
+        </form>
       </div>
-    </div>,
-    document.body,
+    </ModalLayer>
   );
 }
