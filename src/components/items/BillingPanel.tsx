@@ -505,16 +505,18 @@ export function BillingPanel({
     splitChildren.every((c) => c.status === 'paid' || c.payment_status === 'paid');
   const splitSettled = splitClosed || allSplitChildrenPaid;
 
+  const getSummarySnapshot = (reason = discountReason) => ({
+    discountType,
+    discountValue,
+    discountReason: reason,
+    deliveryCharge,
+    taxIncluded,
+    serviceTaxPercent,
+    roundOffManual,
+  });
+
   const openSummary = () => {
-    setSummarySnapshot({
-      discountType,
-      discountValue,
-      discountReason,
-      deliveryCharge,
-      taxIncluded,
-      serviceTaxPercent,
-      roundOffManual,
-    });
+    setSummarySnapshot(getSummarySnapshot());
     setIsSummaryExpanded(true);
   };
 
@@ -546,7 +548,7 @@ export function BillingPanel({
 
   const savingSummaryRef = useRef(false);
 
-  const persistSummary = async (reason?: string, pin?: string) => {
+  const persistSummary = async (reason?: string, pin?: string, keepOpen = false) => {
     if (savingSummaryRef.current) return false;
     savingSummaryRef.current = true;
     try {
@@ -554,12 +556,12 @@ export function BillingPanel({
     } finally {
       savingSummaryRef.current = false;
     }
-    setSummarySnapshot(null);
+    setSummarySnapshot(keepOpen ? getSummarySnapshot(reason) : null);
     setShowDiscountInput(false);
     setDiscountNeedsReason(false);
     setShowServiceTaxInput(false);
     setShowRoundOffInput(false);
-    setIsSummaryExpanded(false);
+    if (!keepOpen) setIsSummaryExpanded(false);
     return true;
   };
 
@@ -583,7 +585,7 @@ export function BillingPanel({
 
   const confirmDiscountReason = async (reason: string, pin?: string, pinConfigured?: boolean) => {
     if (saveAfterDiscountReason || pin || pinConfigured) {
-      if (!(await persistSummary(reason, pin))) return;
+      if (!(await persistSummary(reason, pin, !saveAfterDiscountReason))) return;
     } else {
       onDiscountReasonChange(reason);
       setDiscountNeedsReason(false);
@@ -1526,6 +1528,7 @@ export function BillingPanel({
       {/* Billing summary modal */}
       <Dialog
         open={isSummaryExpanded}
+        stacked
         onClose={closeSummary}
         title="Billing Details Summary"
         size="sm"

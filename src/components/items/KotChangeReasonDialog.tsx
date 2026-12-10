@@ -76,7 +76,7 @@ function OpenKotChangeReasonDialog({
   return (
     <>
       <Dialog
-        zClassName="z-[85]"
+        stacked
         open={open}
         onClose={onCancel}
         title={title}
@@ -109,7 +109,7 @@ function OpenKotChangeReasonDialog({
           maxLength={255}
           placeholder={reasonPlaceholder}
           className="w-full rounded-lg border border-gray-200 px-3 py-2 text-[13px] text-gray-800 outline-none focus:border-[#7B1125] focus:ring-1 focus:ring-[#7B1125]/40 resize-none disabled:opacity-60"
-          autoFocus
+          data-modal-focus
         />
         <p className="mt-1 text-[11px] text-gray-400">{trimmed.length}/255</p>
         {error && <p role="alert" className="mt-2 text-xs text-red-600">{error}</p>}
