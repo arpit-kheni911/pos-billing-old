@@ -10,11 +10,18 @@ import {
   ClipboardList,
   CalendarClock,
   RefreshCw,
+  Filter,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import type { Order, OrderStatus } from '../components/orders/OrderView/orderMockData';
 import { OrderTable } from '../components/orders/OrderView/OrderTable';
 import { OrderDetailsModal } from '../components/orders/OrderView/OrderDetailsModal';
+import {
+  OrderAdvancedFilterModal,
+  type AdvancedFilters,
+} from '../components/orders/OrderView/OrderAdvancedFilterModal';
 import { CaptainPickerModal } from '../components/orders/CaptainPickerModal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { KotChangeReasonDialog } from '../components/items/KotChangeReasonDialog';
@@ -29,6 +36,10 @@ import { useAppSelector } from '../store/hooks';
 import { usePrinterDefaults } from '../hooks/usePrinters';
 import { printBillWithStationPriority } from '../utils/stationPrint';
 import { getToastErrorMessage } from '../utils/toastError';
+import {
+  countAppliedAdvancedFilters,
+  filterOrdersByAdvanced,
+} from '../utils/orderFilters';
 
 export default function LiveViewPage() {
   const navigate = useNavigate();
@@ -41,6 +52,8 @@ export default function LiveViewPage() {
   // Search & Filter State
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'latest' | 'oldest' | 'amount_desc' | 'amount_asc'>('latest');
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [advancedFilters, setAdvancedFilters] = useState<AdvancedFilters>({});
 
   // Status Legend Filters
   const [selectedStatuses, setSelectedStatuses] = useState<Record<OrderStatus, boolean>>({
@@ -78,11 +91,39 @@ export default function LiveViewPage() {
     tin_no: outletForPrint?.tin_no,
   };
   const cashierName = authUser?.email?.split('@')[0] || 'cashier';
+
+  const listParams = useMemo(() => {
+    const statusMap: Record<string, string> = {
+      Saved: 'saved',
+      Printed: 'printed',
+      Paid: 'paid',
+      Cancelled: 'cancelled',
+    };
+    const apiStatus = advancedFilters.status
+      ? statusMap[advancedFilters.status] || advancedFilters.status.toLowerCase()
+      : undefined;
+    return {
+      limit: 200,
+      from_date: advancedFilters.from_date?.trim() || undefined,
+      to_date: advancedFilters.to_date?.trim() || undefined,
+      order_no: /^\d+$/.test(advancedFilters.order_no?.trim() || '')
+        ? advancedFilters.order_no?.trim()
+        : undefined,
+      customer_name: advancedFilters.customer_name?.trim() || undefined,
+      customer_mobile: advancedFilters.customer_mobile?.trim() || undefined,
+      amount_op: advancedFilters.amount_op?.trim() || undefined,
+      amount_val: advancedFilters.amount_val?.trim() || undefined,
+      status: apiStatus,
+    };
+  }, [advancedFilters]);
+
+  const appliedFilterCount = countAppliedAdvancedFilters(advancedFilters);
+
   const {
     data: records = [],
     refetch,
     isFetching: ordersFetching,
-  } = useOrderList({ limit: 200 });
+  } = useOrderList(listParams);
   const cancelOrder = useCancelOrder();
 
   const handleRefreshOrders = async () => {
@@ -137,35 +178,24 @@ export default function LiveViewPage() {
 
   const handleCancelOrder = async (reason: string, pin?: string) => {
     if (!cancelOrderTarget) return;
-    const id = idByOrderNo.get(cancelOrderTarget.orderNo);
+    const id = cancelOrderTarget.id || idByOrderNo.get(cancelOrderTarget.orderNo);
     if (!id) return;
     const trimmedReason = reason.trim();
     if (!trimmedReason) return;
-    try {
-      await cancelOrder.mutateAsync({
-        orderId: id,
-        reason: trimmedReason,
-        twoFactorPin: pin,
-      });
-      toast.success(`Order #${cancelOrderTarget.orderNo} has been cancelled.`);
-      void refetch();
-    } catch (error) {
-      toast.error(
-        getToastErrorMessage(
-          error,
-          'Could not cancel this order. Please try again.',
-        ),
-      );
-    } finally {
-      setIsCancelConfirmOpen(false);
-      setIsCancelReasonOpen(false);
-      setCancelOrderTarget(null);
-    }
+    await cancelOrder.mutateAsync({
+      orderId: id,
+      reason: trimmedReason,
+      twoFactorPin: pin,
+    });
+    toast.success(`Order #${cancelOrderTarget.orderNo} has been cancelled.`);
+    setIsCancelReasonOpen(false);
+    setCancelOrderTarget(null);
+    void refetch();
   };
 
   // Handle Print Action — fetch full order (with items) then print the bill.
   const handlePrintOrder = async (order: Order) => {
-    const id = idByOrderNo.get(order.orderNo);
+    const id = order.id || idByOrderNo.get(order.orderNo);
     if (!id) return;
     try {
       const res = await orderService.details(id, outletId);
@@ -261,7 +291,8 @@ export default function LiveViewPage() {
 
   // Filtered & Sorted Orders
   const filteredOrders = useMemo(() => {
-    return orders
+    const advancedMatched = filterOrdersByAdvanced(orders, advancedFilters);
+    return advancedMatched
       .filter((order) => {
         // 1. Top Tab Phase Filter
         if (activeTopTab === 'advance') {
@@ -277,8 +308,8 @@ export default function LiveViewPage() {
           if (order.orderType !== activeCategory) return false;
         }
 
-        // 3. Status Checkbox Filter
-        if (!selectedStatuses[order.status]) return false;
+        // 3. Status Checkbox Filter (advanced status already applied above)
+        if (!advancedFilters.status && !selectedStatuses[order.status]) return false;
 
         // 4. Text Search Filter (Order No, Customer Name, Customer Phone, Biller, Payment Type)
         if (searchQuery.trim() !== '') {
@@ -310,7 +341,15 @@ export default function LiveViewPage() {
           return new Date(b.created).getTime() - new Date(a.created).getTime();
         }
       });
-  }, [orders, activeTopTab, activeCategory, selectedStatuses, searchQuery, sortBy]);
+  }, [
+    orders,
+    advancedFilters,
+    activeTopTab,
+    activeCategory,
+    selectedStatuses,
+    searchQuery,
+    sortBy,
+  ]);
 
   return (
     <div className="flex flex-col h-[calc(100%+1.5rem)] sm:h-[calc(100%+2rem)] md:h-[calc(100%+2.5rem)] -m-3 sm:-m-4 md:-m-5 bg-white overflow-hidden font-sans">
@@ -494,6 +533,29 @@ export default function LiveViewPage() {
                 height="32px"
               />
             </div>
+
+            <button
+              type="button"
+              onClick={() => setFiltersOpen((open) => !open)}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-[11px] font-bold transition-colors cursor-pointer shrink-0 ${
+                filtersOpen || appliedFilterCount > 0
+                  ? 'border-[#7B1125]/30 bg-[#FAF0F1] text-[#7B1125]'
+                  : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+              }`}
+            >
+              <Filter className="w-3.5 h-3.5" />
+              <span className="whitespace-nowrap">Filters</span>
+              {appliedFilterCount > 0 ? (
+                <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#7B1125] px-1 text-[9px] font-bold leading-none text-white">
+                  {appliedFilterCount}
+                </span>
+              ) : null}
+              {filtersOpen ? (
+                <ChevronUp className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" />
+              )}
+            </button>
           </div>
 
           {/* Right: Legend Toggles (Printed, Saved, Cancelled, Paid) without checkboxes */}
@@ -537,6 +599,15 @@ export default function LiveViewPage() {
 
           </div>
         </div>
+
+        <OrderAdvancedFilterModal
+          open={filtersOpen}
+          filters={advancedFilters}
+          onApply={(next) => {
+            setAdvancedFilters(next);
+            setFiltersOpen(false);
+          }}
+        />
 
         {/* Main Content (Responsive Table container) */}
         <div className="p-4 sm:p-5 bg-gray-50/30 flex-1">
