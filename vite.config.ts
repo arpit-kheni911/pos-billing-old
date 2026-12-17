@@ -24,6 +24,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       strategies: 'injectManifest',
+      injectManifest: { globIgnores: ['**/node_modules/**', '**/branding/**'] },
       srcDir: 'src',
       filename: 'sw.ts',
       registerType: 'prompt',

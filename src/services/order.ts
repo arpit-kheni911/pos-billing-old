@@ -49,13 +49,12 @@ export interface SaveOrderPayload {
   discount_type?: 'flat' | 'percentage';
   discount_value?: number;
   discount_reason?: string | null;
+  two_factor_pin?: string;
   tax_percent?: number | null;
-  /** false = Exclude GST (GST added on bill); true = Include GST (prices already include tax). */
+  /** false = Include GST on bill; true = Exclude GST from grand total (prices include tax). */
   tax_included?: boolean;
   delivery_charge?: number;
   service_charge?: number;
-  /** Order-level container / packing charge. */
-  container_charge?: number;
   /** Round-off amount (auto or billing-user override). Persisted on save. */
   round_off?: number;
   notes?: string;
@@ -93,15 +92,6 @@ export interface OrderItemRecord {
   modifiers?: OrderModifierRecord[];
 }
 
-export interface OrderGstSlabRecord {
-  percent: number;
-  tax: number;
-  cgst: number;
-  sgst: number;
-  cgstPercent: number;
-  sgstPercent: number;
-}
-
 export interface OrderRecord {
   id: string;
   outlet_id: string;
@@ -123,11 +113,9 @@ export interface OrderRecord {
   discount_reason?: string | null;
   tax_percent: number;
   tax_amount: number;
-  gst_slabs?: OrderGstSlabRecord[];
   tax_included?: boolean;
   delivery_charge: number;
   service_charge?: number;
-  container_charge?: number;
   round_off: number;
   total: number;
   paid_amount: number;
@@ -550,13 +538,14 @@ export const orderService = {
     outlet_id?: string,
     permission = 'kot-update',
     reason?: string,
+    two_factor_pin?: string,
   ) => {
     const response = await http.post(
       `/order/kot/${kotId}/status`,
       {
         data: {
           status,
-          ...(status === 'cancelled' && reason ? { reason } : {}),
+          ...(status === 'cancelled' && reason ? { reason, two_factor_pin } : {}),
         },
       },
       {
@@ -588,8 +577,16 @@ export const orderService = {
     return response.data;
   },
 
-  cancel: async (orderId: string, reason?: string, outlet_id?: string, permission = 'billing-delete') => {
-    const response = await http.post(`/order/${orderId}/cancel`, { data: { reason } }, {
+  cancel: async (
+    orderId: string,
+    reason?: string,
+    outlet_id?: string,
+    permission = 'billing-delete',
+    two_factor_pin?: string,
+  ) => {
+    const response = await http.post(`/order/${orderId}/cancel`, {
+      data: { reason, two_factor_pin },
+    }, {
       params: scopeParams(outlet_id),
       headers: perm(permission),
     });

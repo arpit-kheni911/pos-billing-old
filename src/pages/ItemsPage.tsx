@@ -1,3 +1,4 @@
+import { isAxiosError } from 'axios';
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -84,7 +85,6 @@ export function ItemsPage() {
   const [discountValue, setDiscountValue] = useState<number>(0);
   const [discountReason, setDiscountReason] = useState('');
   const [deliveryCharge, setDeliveryCharge] = useState<number>(0);
-  const [containerCharge, setContainerCharge] = useState<number>(0);
   const [taxIncluded, setTaxIncluded] = useState<boolean>(false);
   const [comment, setComment] = useState('');
   const [serviceTaxPercent, setServiceTaxPercent] = useState<number>(0);
@@ -121,7 +121,7 @@ export function ItemsPage() {
     resolveSummary?: (ok: boolean) => void;
   } | null>(null);
   const pendingKotActionRef = useRef<
-    ((reason?: string) => Promise<boolean>) | null
+    ((reason?: string, pin?: string) => Promise<boolean>) | null
   >(null);
   
   const [isAddingTable, setIsAddingTable] = useState(false);
@@ -245,6 +245,7 @@ export function ItemsPage() {
   const holdOrder = useHoldOrder();
   const updateKotStatus = useUpdateKotStatus();
   const cancelOrderMut = useCancelOrder();
+
   const { data: printerDefaults } = usePrinterDefaults();
   const { data: activePrinters = [] } = usePrinters(true);
   const effectiveOrderType =
@@ -473,7 +474,6 @@ export function ItemsPage() {
     setDiscountValue(0);
     setDiscountReason('');
     setDeliveryCharge(0);
-    setContainerCharge(0);
     setTaxIncluded(false);
     setServiceTaxPercent(0);
     setRoundOffManual(null);
@@ -606,8 +606,8 @@ export function ItemsPage() {
 
     const serviceTax = serviceTaxPercent > 0 ? round2((taxable * serviceTaxPercent) / 100) : 0;
     const beforeRound = taxIncluded
-      ? round2(taxable + deliveryCharge + serviceTax + containerCharge)
-      : round2(taxable + gst.tax + deliveryCharge + serviceTax + containerCharge);
+      ? round2(taxable + deliveryCharge + serviceTax)
+      : round2(taxable + gst.tax + deliveryCharge + serviceTax);
     const autoRoundOff = round2(Math.round(beforeRound) - beforeRound);
     const roundOff =
       roundOffManual !== null ? round2(roundOffManual) : autoRoundOff;
@@ -629,7 +629,6 @@ export function ItemsPage() {
       serviceTax,
       serviceTaxPercent,
       delivery: round2(deliveryCharge),
-      containerCharge: round2(containerCharge),
       roundOff,
       autoRoundOff,
       roundOffIsManual: roundOffManual !== null,
@@ -642,7 +641,6 @@ export function ItemsPage() {
     discountValue,
     currentAreaDiscountPercent,
     deliveryCharge,
-    containerCharge,
     taxIncluded,
     serviceTaxPercent,
     roundOffManual,
@@ -663,7 +661,6 @@ export function ItemsPage() {
     setDiscountValue(Math.max(0, Number(order.discount_value) || 0));
     setDiscountReason(order.discount_reason || '');
     setDeliveryCharge(Math.max(0, Number(order.delivery_charge) || 0));
-    setContainerCharge(Math.max(0, Number(order.container_charge) || 0));
     setComment(order.notes || '');
     setTaxIncluded(Boolean(order.tax_included));
     if (order.service_charge != null && Number(order.service_charge) > 0 && Number(order.subtotal) > 0) {
@@ -991,6 +988,7 @@ export function ItemsPage() {
       options?: {
         cancelReason?: string;
         discountReason?: string;
+        reasonPin?: string;
         tableId?: string;
         assignment?: TempTableAssignment;
         /** Append this cart onto an open temporary-table order. Keeps that bill's header. */
@@ -1000,6 +998,12 @@ export function ItemsPage() {
       const mergeOrder = options?.mergeOrder;
       const items = itemsOverride ?? cartItems;
       const orderIdForSave = mergeOrder?.id || currentOrder?.id;
+      const discountValueForSave = mergeOrder
+        ? Number(mergeOrder.discount_value) || 0
+        : discountValue;
+      const discountReasonForSave = mergeOrder
+        ? mergeOrder.discount_reason
+        : options?.discountReason ?? discountReason;
       if (!items.length && !orderIdForSave) {
       toast.error('Cart is empty');
       return null;
@@ -1059,22 +1063,13 @@ export function ItemsPage() {
       })(),
       discount_type: mergeOrder ? mergeOrder.discount_type : discountType,
       discount_value: mergeOrder ? Number(mergeOrder.discount_value) || 0 : discountValue,
-      discount_reason: (() => {
-        if (mergeOrder) return mergeOrder.discount_reason ?? null;
-        if (!(discountValue > 0)) return null;
-        const effectiveReason =
-          options?.discountReason !== undefined
-            ? options.discountReason
-            : discountReason;
-        return effectiveReason.trim() || null;
-      })(),
+      discount_reason:
+        discountValueForSave > 0 ? discountReasonForSave || undefined : null,
+      two_factor_pin: options?.reasonPin,
       delivery_charge: mergeOrder ? Number(mergeOrder.delivery_charge) || 0 : deliveryCharge,
         tax_percent: mergeOrder ? Number(mergeOrder.tax_percent) || 0 : totals.effectiveTaxPercent,
         tax_included: mergeOrder ? Boolean(mergeOrder.tax_included) : taxIncluded,
         service_charge: mergeOrder ? Number(mergeOrder.service_charge) || 0 : totals.serviceTax,
-        container_charge: mergeOrder
-          ? Number(mergeOrder.container_charge) || 0
-          : containerCharge,
         round_off: mergeOrder ? Number(mergeOrder.round_off) || 0 : totals.roundOff,
       notes: mergeOrder ? mergeOrder.notes || undefined : comment || undefined,
         cancel_reason: options?.cancelReason,
@@ -1090,6 +1085,11 @@ export function ItemsPage() {
         return order;
       }
     syncCartFromOrder(order);
+      if (order.discount_reason == null) {
+        setDiscountReason(
+          discountValueForSave > 0 ? discountReasonForSave || '' : '',
+        );
+      }
     if (wasHeld && order.status !== 'held') {
       const tableNo =
         order.table?.table_no || order.temp_table_label || tableLabel || selectedTableId;
@@ -1122,7 +1122,6 @@ export function ItemsPage() {
       discountValue,
       discountReason,
       deliveryCharge,
-      containerCharge,
       totals.effectiveTaxPercent,
       taxIncluded,
       totals.serviceTax,
@@ -1172,11 +1171,11 @@ export function ItemsPage() {
 
     // After KOT: ask reason immediately, then save the removal to kitchen.
     const nextItems = cartItems.filter((l) => l.lineId !== lineId);
-    pendingKotActionRef.current = async (reason?: string) => {
+    pendingKotActionRef.current = async (reason?: string, pin?: string) => {
       if (!reason?.trim()) return false;
       try {
         setRoundOffManual(null);
-        const order = await doSave(nextItems, { cancelReason: reason.trim() });
+        const order = await doSave(nextItems, { cancelReason: reason.trim(), reasonPin: pin });
         if (!order) return false;
         if (kotAppend) {
           const target = (order.kots ?? []).find(
@@ -1448,7 +1447,7 @@ export function ItemsPage() {
   ); // setCartItems / setCurrentOrder are stable
 
   const requestWithKotReason = useCallback(
-    (pending: NonNullable<typeof pendingKotReasonSave>, run: (reason?: string) => Promise<boolean>) => {
+    (pending: NonNullable<typeof pendingKotReasonSave>, run: (reason?: string, pin?: string) => Promise<boolean>) => {
       if (needsKotCancelReason()) {
         pendingKotActionRef.current = run;
         setPendingKotReasonSave(pending);
@@ -1459,15 +1458,15 @@ export function ItemsPage() {
     [needsKotCancelReason],
   );
 
-  const handleKotReasonConfirm = async (reason: string) => {
+  const handleKotReasonConfirm = async (reason: string, pin?: string) => {
     const run = pendingKotActionRef.current;
     const pending = pendingKotReasonSave;
     if (!run || !pending) return;
     setKotEditBusy(true);
     try {
-      const ok = await run(reason);
-      pending.resolveSummary?.(ok);
+      const ok = await run(reason, pin);
       if (ok) {
+        pending.resolveSummary?.(true);
         pendingKotActionRef.current = null;
         setPendingKotReasonSave(null);
       }
@@ -1778,7 +1777,7 @@ export function ItemsPage() {
   ]);
 
   const handleSave = () => {
-    requestWithKotReason({ kind: 'save' }, async (cancelReason) => {
+    requestWithKotReason({ kind: 'save' }, async (cancelReason, reasonPin) => {
       if (sideActionLockRef.current) return false;
       sideActionLockRef.current = true;
       try {
@@ -1786,6 +1785,7 @@ export function ItemsPage() {
         if (!prepared.ok) return false;
         const order = await doSave(prepared.items, {
           cancelReason,
+          reasonPin,
           assignment: prepared.assignment,
           mergeOrder: prepared.mergeOrder,
         });
@@ -1848,7 +1848,7 @@ export function ItemsPage() {
   };
 
   const handleSaveEbill = () => {
-    requestWithKotReason({ kind: 'save-ebill' }, async (cancelReason) => {
+    requestWithKotReason({ kind: 'save-ebill' }, async (cancelReason, reasonPin) => {
       if (sideActionLockRef.current) return false;
       sideActionLockRef.current = true;
       try {
@@ -1856,6 +1856,7 @@ export function ItemsPage() {
         if (!prepared.ok) return false;
         let order = await doSave(prepared.items, {
           cancelReason,
+          reasonPin,
           assignment: prepared.assignment,
           mergeOrder: prepared.mergeOrder,
         });
@@ -1931,7 +1932,7 @@ export function ItemsPage() {
     setCancelOrderOpen(true);
   };
 
-  const handleCancelOrderConfirm = async (reason: string) => {
+  const handleCancelOrderConfirm = async (reason: string, pin?: string) => {
     if (!currentOrder?.id) return;
     const trimmed = reason.trim();
     if (!trimmed) {
@@ -1943,6 +1944,7 @@ export function ItemsPage() {
       await cancelOrderMut.mutateAsync({
         orderId: currentOrder.id,
         reason: trimmed,
+        twoFactorPin: pin,
       });
       toast.success(
         `Order #${currentOrder.bill_no ?? currentOrder.order_no} cancelled`,
@@ -1969,7 +1971,7 @@ export function ItemsPage() {
     }
   };
 
-  const handleCancelAppendKotConfirm = async (reason: string) => {
+  const handleCancelAppendKotConfirm = async (reason: string, pin?: string) => {
     if (!kotAppend) return;
     const trimmed = reason.trim();
     if (!trimmed) {
@@ -1982,43 +1984,35 @@ export function ItemsPage() {
         kotId: kotAppend.kotId,
         status: 'cancelled',
         reason: trimmed,
+        twoFactorPin: pin,
       });
       toast.success(`KOT #${kotAppend.kotNo} cancelled`);
       setCancelAppendKotOpen(false);
       resetOrder();
       navigate('/operations/kots', { replace: true });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not cancel KOT');
+      const message = isAxiosError(err) ? err.response?.data?.message : undefined;
+      toast.error(message || 'Could not cancel KOT');
     } finally {
       setKotEditBusy(false);
     }
   };
 
-  const handleSaveSummary = (discountReasonOverride?: string): Promise<boolean> =>
+  const handleSaveSummary = (summaryDiscountReason?: string, pin?: string): Promise<boolean> =>
     new Promise((resolve) => {
-      requestWithKotReason({ kind: 'save-summary', resolveSummary: resolve }, async (cancelReason) => {
+      requestWithKotReason({ kind: 'save-summary', resolveSummary: resolve }, async (cancelReason, reasonPin) => {
         try {
           const order = await doSave(undefined, {
             cancelReason,
-            discountReason: discountReasonOverride,
+            discountReason: summaryDiscountReason ?? discountReason,
+            reasonPin: reasonPin ?? pin,
           });
           if (!order) return false;
           toast.success('Billing changes saved');
           return true;
-        } catch (err: unknown) {
-          const axiosMsg =
-            err &&
-            typeof err === 'object' &&
-            'response' in err &&
-            (err as { response?: { data?: { message?: string } } }).response?.data
-              ?.message;
-          toast.error(
-            typeof axiosMsg === 'string' && axiosMsg.trim()
-              ? axiosMsg
-              : err instanceof Error
-                ? err.message
-                : 'Could not save billing changes',
-          );
+        } catch (err) {
+          const message = isAxiosError(err) ? err.response?.data?.message : undefined;
+          toast.error(message || 'Could not save billing changes');
           return false;
         }
       });
@@ -2052,7 +2046,7 @@ export function ItemsPage() {
   };
 
   const handleFireKot = () => {
-    requestWithKotReason({ kind: 'fire-kot' }, async (cancelReason) => {
+    requestWithKotReason({ kind: 'fire-kot' }, async (cancelReason, reasonPin) => {
       if (sideActionLockRef.current) return false;
       sideActionLockRef.current = true;
       kotFireInFlightRef.current = true;
@@ -2061,6 +2055,7 @@ export function ItemsPage() {
         if (!prepared.ok) return false;
         const saveOptions = {
           cancelReason,
+          reasonPin,
           assignment: prepared.assignment,
           mergeOrder: prepared.mergeOrder,
         };
@@ -2133,11 +2128,11 @@ export function ItemsPage() {
   const handleAssignCaptain = (captainId: string | null) => {
     requestWithKotReason(
       { kind: 'assign-captain', captainId },
-      async (cancelReason) => {
+      async (cancelReason, reasonPin) => {
         try {
       let order = currentOrder;
           if (!order || needsKotCancelReason()) {
-            order = await doSave(undefined, { cancelReason });
+            order = await doSave(undefined, { cancelReason, reasonPin });
             if (!order) return false;
           }
           const updated = await assignCaptain.mutateAsync({
@@ -2159,7 +2154,7 @@ export function ItemsPage() {
   };
 
   const handleSaveAndPrint = (method: PaymentMethod | null) => {
-    requestWithKotReason({ kind: 'save-print', method }, async (cancelReason) => {
+    requestWithKotReason({ kind: 'save-print', method }, async (cancelReason, reasonPin) => {
       if (sideActionLockRef.current) return false;
       sideActionLockRef.current = true;
       try {
@@ -2168,6 +2163,7 @@ export function ItemsPage() {
         const beforeOrder = currentOrder;
         let order = await doSave(prepared.items, {
           cancelReason,
+          reasonPin,
           assignment: prepared.assignment,
           mergeOrder: prepared.mergeOrder,
         });
@@ -2298,9 +2294,9 @@ export function ItemsPage() {
   }, [location.state, currentOrder?.id, busy]);
 
   const handleOpenSplit = () => {
-    requestWithKotReason({ kind: 'split' }, async (cancelReason) => {
+    requestWithKotReason({ kind: 'split' }, async (cancelReason, reasonPin) => {
       try {
-        const order = await doSave(undefined, { cancelReason });
+        const order = await doSave(undefined, { cancelReason, reasonPin });
         if (!order) return false;
         if (order.is_split_parent) {
           toast.error('Order is already split');
@@ -2325,9 +2321,9 @@ export function ItemsPage() {
       toast('This bill is already on hold.', { icon: 'ℹ️' });
       return;
     }
-    requestWithKotReason({ kind: 'hold' }, async (cancelReason) => {
+    requestWithKotReason({ kind: 'hold' }, async (cancelReason, reasonPin) => {
       try {
-        const order = await doSave(undefined, { cancelReason });
+        const order = await doSave(undefined, { cancelReason, reasonPin });
         if (!order) return false;
         if (order.is_split_parent) {
           toast.error('Cannot hold a split order');
@@ -2632,8 +2628,6 @@ export function ItemsPage() {
           }}
           deliveryCharge={deliveryCharge}
           onDeliveryChange={setDeliveryCharge}
-          containerCharge={containerCharge}
-          onContainerChange={setContainerCharge}
           taxIncluded={taxIncluded}
           onTaxIncludedChange={setTaxIncluded}
           serviceTaxPercent={serviceTaxPercent}
@@ -2646,6 +2640,7 @@ export function ItemsPage() {
           onSave={handleSave}
           onSaveEbill={handleSaveEbill}
           onSaveSummary={handleSaveSummary}
+          needsKitchenChangeReason={needsKotCancelReason()}
           onSaveAndPrint={handleSaveAndPrint}
           onFireKot={handleFireKot}
           kotAppend={kotAppend}
@@ -2710,9 +2705,7 @@ export function ItemsPage() {
             : 'Save with reason'
         }
         loading={kotEditBusy}
-        onConfirm={(reason) => {
-          void handleKotReasonConfirm(reason);
-        }}
+        onConfirm={handleKotReasonConfirm}
         onCancel={() => {
           if (kotEditBusy) return;
           pendingKotReasonSave?.resolveSummary?.(false);
@@ -2727,9 +2720,7 @@ export function ItemsPage() {
         message="Enter a reason to cancel this kitchen ticket. Sent items on this KOT will be cancelled."
         confirmLabel="Cancel KOT"
         loading={kotEditBusy || updateKotStatus.isPending}
-        onConfirm={(reason) => {
-          void handleCancelAppendKotConfirm(reason);
-        }}
+        onConfirm={handleCancelAppendKotConfirm}
         onCancel={() => {
           if (kotEditBusy || updateKotStatus.isPending) return;
           setCancelAppendKotOpen(false);
@@ -2746,9 +2737,7 @@ export function ItemsPage() {
         message="Enter a reason to cancel this order. This cannot be undone."
         confirmLabel="Cancel Order"
         loading={kotEditBusy || cancelOrderMut.isPending}
-        onConfirm={(reason) => {
-          void handleCancelOrderConfirm(reason);
-        }}
+        onConfirm={handleCancelOrderConfirm}
         onCancel={() => {
           if (kotEditBusy || cancelOrderMut.isPending) return;
           setCancelOrderOpen(false);

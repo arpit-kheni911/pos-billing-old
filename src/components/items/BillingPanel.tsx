@@ -1,3 +1,4 @@
+import { KotChangeReasonDialog } from './KotChangeReasonDialog';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import {
   User,
@@ -22,8 +23,6 @@ import { CustomerDetails } from './CustomerDetails';
 import type { CustomerDraft } from './CustomerDetails';
 import { FormDrawer } from '../form-drawer/FormDrawer';
 import { Dialog, DialogCancelButton, DialogPrimaryButton } from '../dialog';
-import { KotChangeReasonDialog } from './KotChangeReasonDialog';
-import { CustomSelect } from '../CustomSelect';
 import type { OrderRecord, PaymentMethod, CaptainRecord } from '../../services/order';
 import { PICKUP_LABEL } from '../../utils/orderLabels';
 import { useAppSelector } from '../../store/hooks';
@@ -102,8 +101,6 @@ export interface BillingTotals {
   serviceTax: number;
   serviceTaxPercent: number;
   delivery: number;
-  /** Order-level container / packing charge. */
-  containerCharge: number;
   roundOff: number;
   /** Nearest-rupee auto value (for Auto reset hint). */
   autoRoundOff?: number;
@@ -202,12 +199,10 @@ interface BillingPanelProps {
   discountType: 'flat' | 'percentage';
   discountValue: number;
   discountReason: string;
-  onDiscountReasonChange: (value: string) => void;
+  onDiscountReasonChange: (reason: string) => void;
   onDiscountChange: (type: 'flat' | 'percentage', value: number) => void;
   deliveryCharge: number;
   onDeliveryChange: (value: number) => void;
-  containerCharge: number;
-  onContainerChange: (value: number) => void;
   taxIncluded: boolean;
   onTaxIncludedChange: (included: boolean) => void;
   /** Optional service tax rate (%). 0 = off. */
@@ -222,7 +217,8 @@ interface BillingPanelProps {
   busy: boolean;
   onSave: () => void | Promise<void>;
   onSaveEbill?: () => void | Promise<void>;
-  onSaveSummary: (discountReason?: string) => Promise<boolean>;
+  needsKitchenChangeReason: boolean;
+  onSaveSummary: (discountReason?: string, pin?: string) => Promise<boolean>;
   onSaveAndPrint: (method: PaymentMethod | null) => void;
   onFireKot: () => void;
   /**
@@ -297,8 +293,6 @@ export function BillingPanel({
   onDiscountChange,
   deliveryCharge,
   onDeliveryChange,
-  containerCharge,
-  onContainerChange,
   taxIncluded,
   onTaxIncludedChange,
   serviceTaxPercent,
@@ -311,6 +305,7 @@ export function BillingPanel({
   onSave,
   onSaveEbill,
   onSaveSummary,
+  needsKitchenChangeReason,
   onSaveAndPrint,
   onFireKot,
   kotAppend = null,
@@ -370,7 +365,9 @@ export function BillingPanel({
   );
   const [isSummaryExpanded, setIsSummaryExpanded] = useState(false);
   const [showDiscountInput, setShowDiscountInput] = useState(false);
-  const [isDiscountReasonOpen, setIsDiscountReasonOpen] = useState(false);
+  const [showDiscountReasonDialog, setShowDiscountReasonDialog] = useState(false);
+  const [discountNeedsReason, setDiscountNeedsReason] = useState(false);
+  const [saveAfterDiscountReason, setSaveAfterDiscountReason] = useState(false);
   const [showServiceTaxInput, setShowServiceTaxInput] = useState(false);
   const [showRoundOffInput, setShowRoundOffInput] = useState(false);
   const [summarySnapshot, setSummarySnapshot] = useState<{
@@ -378,7 +375,6 @@ export function BillingPanel({
     discountValue: number;
     discountReason: string;
     deliveryCharge: number;
-    containerCharge: number;
     taxIncluded: boolean;
     serviceTaxPercent: number;
     roundOffManual: number | null;
@@ -509,18 +505,18 @@ export function BillingPanel({
     splitChildren.every((c) => c.status === 'paid' || c.payment_status === 'paid');
   const splitSettled = splitClosed || allSplitChildrenPaid;
 
+  const getSummarySnapshot = (reason = discountReason) => ({
+    discountType,
+    discountValue,
+    discountReason: reason,
+    deliveryCharge,
+    taxIncluded,
+    serviceTaxPercent,
+    roundOffManual,
+  });
+
   const openSummary = () => {
-    setIsDiscountReasonOpen(false);
-    setSummarySnapshot({
-      discountType,
-      discountValue,
-      discountReason,
-      deliveryCharge,
-      containerCharge,
-      taxIncluded,
-      serviceTaxPercent,
-      roundOffManual,
-    });
+    setSummarySnapshot(getSummarySnapshot());
     setIsSummaryExpanded(true);
   };
 
@@ -532,7 +528,6 @@ export function BillingPanel({
       );
       onDiscountReasonChange(summarySnapshot.discountReason);
       onDeliveryChange(summarySnapshot.deliveryCharge);
-      onContainerChange(summarySnapshot.containerCharge);
       onTaxIncludedChange(summarySnapshot.taxIncluded);
       onServiceTaxPercentChange(summarySnapshot.serviceTaxPercent);
       if (summarySnapshot.roundOffManual === null) {
@@ -541,42 +536,62 @@ export function BillingPanel({
         onRoundOffChange(summarySnapshot.roundOffManual);
       }
     }
-    setIsDiscountReasonOpen(false);
     setSummarySnapshot(null);
     setShowDiscountInput(false);
+    setShowDiscountReasonDialog(false);
+    setDiscountNeedsReason(false);
+    setSaveAfterDiscountReason(false);
     setShowServiceTaxInput(false);
     setShowRoundOffInput(false);
     setIsSummaryExpanded(false);
   };
 
-  const finishSaveSummary = async (reasonOverride?: string) => {
-    const saved = await onSaveSummary(reasonOverride);
-    if (!saved) {
-      if (isDiscountReasonOpen) {
-        setIsDiscountReasonOpen(false);
-        setIsSummaryExpanded(true);
-      }
-      return;
+  const savingSummaryRef = useRef(false);
+
+  const persistSummary = async (reason?: string, pin?: string, keepOpen = false) => {
+    if (savingSummaryRef.current) return false;
+    savingSummaryRef.current = true;
+    try {
+      if (!(await onSaveSummary(reason, pin))) return false;
+    } finally {
+      savingSummaryRef.current = false;
     }
-    setIsDiscountReasonOpen(false);
-    setSummarySnapshot(null);
+    setSummarySnapshot(keepOpen ? getSummarySnapshot(reason) : null);
     setShowDiscountInput(false);
+    setDiscountNeedsReason(false);
     setShowServiceTaxInput(false);
     setShowRoundOffInput(false);
-    setIsSummaryExpanded(false);
+    if (!keepOpen) setIsSummaryExpanded(false);
+    return true;
   };
 
   const saveSummary = async () => {
-    const hasManualDiscount = discountValue > 0;
-    const discountChanged =
-      discountValue !== (summarySnapshot?.discountValue ?? 0) ||
-      discountType !== (summarySnapshot?.discountType ?? 'flat');
-    if (hasManualDiscount && (discountChanged || !discountReason.trim())) {
-      setIsSummaryExpanded(false);
-      setIsDiscountReasonOpen(true);
+    if (totals.manualDiscount > 0 && (discountNeedsReason || !discountReason.trim())) {
+      setSaveAfterDiscountReason(true);
+      setShowDiscountReasonDialog(true);
       return;
     }
-    await finishSaveSummary();
+    await persistSummary(discountReason);
+  };
+
+  const requestDiscountReason = () => {
+    if (totals.manualDiscount > 0 && (discountNeedsReason || !discountReason.trim())) {
+      setSaveAfterDiscountReason(false);
+      setShowDiscountReasonDialog(true);
+      return;
+    }
+    setShowDiscountInput(false);
+  };
+
+  const confirmDiscountReason = async (reason: string, pin?: string, pinConfigured?: boolean) => {
+    if (saveAfterDiscountReason || pin || pinConfigured) {
+      if (!(await persistSummary(reason, pin, !saveAfterDiscountReason))) return;
+    } else {
+      onDiscountReasonChange(reason);
+      setDiscountNeedsReason(false);
+      setShowDiscountInput(false);
+    }
+    setShowDiscountReasonDialog(false);
   };
 
   return (
@@ -1513,12 +1528,10 @@ export function BillingPanel({
       {/* Billing summary modal */}
       <Dialog
         open={isSummaryExpanded}
+        stacked
         onClose={closeSummary}
         title="Billing Details Summary"
-        size="lg"
-        flush
-        panelClassName="min-h-[min(72vh,640px)]"
-        bodyClassName="px-6 sm:px-8 py-6"
+        size="sm"
         footer={
           <>
             <DialogCancelButton
@@ -1540,14 +1553,14 @@ export function BillingPanel({
           </>
         }
       >
-        <div className="space-y-5 text-[13px] text-gray-800 select-none">
-              <div className="flex items-center justify-between font-bold py-2 border-b border-gray-100">
+        <div className="space-y-3.5 text-[12px] text-gray-800 select-none">
+              <div className="flex items-center justify-between font-bold py-1 border-b border-gray-100">
                 <span className="text-gray-500">Sub Total ({totals.totalQty} items)</span>
                 <span className="font-extrabold text-gray-900">₹{totals.subtotal.toFixed(2)}</span>
               </div>
 
               {totals.areaDiscount > 0 && (
-                <div className="flex items-center justify-between border-b border-gray-100 py-2 font-bold text-emerald-700">
+                <div className="flex items-center justify-between border-b border-gray-100 py-1 font-bold text-emerald-700">
                   <span>
                     Area Discount ({totals.areaDiscountPercent.toFixed(2).replace(/\.?0+$/, '')}%)
                   </span>
@@ -1555,121 +1568,115 @@ export function BillingPanel({
                 </div>
               )}
 
-              <div className="space-y-2.5 border-b border-gray-100 py-2">
-                <div className="flex items-center justify-between font-bold gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="text-gray-500">Manual Discount</span>
-                    <button
-                      type="button"
-                      onClick={() => setShowDiscountInput(!showDiscountInput)}
-                      className="shrink-0 text-[11px] font-bold text-sky-600 hover:text-sky-700 px-2 py-0.5 rounded-md border border-sky-200 bg-sky-50 hover:bg-sky-100 cursor-pointer"
-                    >
-                      {showDiscountInput ? 'Done' : 'Edit'}
-                    </button>
-                  </div>
-                  <span className="font-extrabold text-emerald-700 shrink-0">
-                    − ₹{totals.manualDiscount.toFixed(2)}
-                  </span>
-                </div>
-                {showDiscountInput && (
-                  <div className="flex items-center gap-2.5">
-                    <CustomSelect
-                      value={discountType}
-                      onChange={(e) =>
-                        onDiscountChange(e.target.value as 'flat' | 'percentage', discountValue)
+              <div className="flex items-center justify-between font-bold py-1 border-b border-gray-100">
+                <div className="flex items-center gap-2">
+                  <span className="text-gray-500">Manual Discount</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (showDiscountInput) {
+                        requestDiscountReason();
+                      } else {
+                        setShowDiscountInput(true);
                       }
-                      options={[
-                        { label: '₹ Flat', value: 'flat' },
-                        { label: '% Percent', value: 'percentage' },
-                      ]}
-                      width="w-[118px]"
-                      height="36px"
-                      aria-label="Discount type"
-                    />
-                    <input
-                      type="number"
-                      value={discountValue || ''}
-                      onChange={(e) => onDiscountChange(discountType, Number(e.target.value))}
-                      placeholder="0"
-                      min={0}
-                      max={discountType === 'percentage' ? 100 : totals.subtotal}
-                      className="w-28 h-9 px-2.5 bg-white border border-gray-300 rounded-md text-[12px] text-gray-800 text-center font-bold shadow-xs focus:outline-none focus:ring-1 focus:ring-[#7B1125] focus:border-[#7B1125]"
-                    />
-                  </div>
-                )}
+                    }}
+                    className="text-sky-600 hover:text-sky-700 underline font-medium cursor-pointer"
+                  >
+                    {showDiscountInput ? 'Done' : 'Edit'}
+                  </button>
+                  {showDiscountInput && (
+                    <div className="flex items-center gap-1">
+                      <select
+                        value={discountType}
+                        onChange={(e) => {
+                          setDiscountNeedsReason(true);
+                          onDiscountChange(e.target.value as 'flat' | 'percentage', discountValue);
+                        }}
+                        className="h-6 px-1 border border-gray-300 rounded text-[10px] font-bold cursor-pointer"
+                      >
+                        <option value="flat">₹</option>
+                        <option value="percentage">%</option>
+                      </select>
+                      <input
+                        type="number"
+                        value={discountValue || ''}
+                        onChange={(e) => {
+                          setDiscountNeedsReason(true);
+                          onDiscountChange(discountType, Number(e.target.value));
+                        }}
+                        placeholder="0"
+                        min={0}
+                        max={discountType === 'percentage' ? 100 : totals.subtotal}
+                        className="w-16 h-6 px-1.5 bg-white border border-gray-300 rounded text-[11px] text-gray-800 text-center font-bold focus:outline-none focus:border-[#7B1125]"
+                      />
+                    </div>
+                  )}
+                </div>
+                <span className="font-extrabold text-emerald-700">
+                  − ₹{totals.manualDiscount.toFixed(2)}
+                </span>
               </div>
 
               {totals.discount > 0 && (
-                <div className="flex items-center justify-between rounded-lg bg-emerald-50 px-3 py-2.5 font-bold text-emerald-800">
+                <div className="flex items-center justify-between rounded-md bg-emerald-50 px-2 py-1.5 font-bold text-emerald-800">
                   <span>Total Discount Applied</span>
                   <span>− ₹{totals.discount.toFixed(2)}</span>
                 </div>
               )}
 
-              <div className="flex items-center justify-between font-bold py-2 border-b border-gray-100 gap-3">
+              <div className="flex items-center justify-between font-bold py-1 border-b border-gray-100">
                 <span className="text-gray-500">Delivery Charge</span>
                 <input
                   type="number"
                   value={deliveryCharge || ''}
                   onChange={(e) => onDeliveryChange(Number(e.target.value))}
                   placeholder="0"
-                  className="w-28 h-9 px-2.5 bg-white border border-gray-300 rounded-md text-[12px] text-gray-800 text-center font-bold shadow-xs focus:outline-none focus:ring-1 focus:ring-[#7B1125] focus:border-[#7B1125]"
+                  className="w-16 h-7 px-1.5 bg-white border border-gray-300 rounded text-[11.5px] text-gray-800 text-center font-bold focus:outline-none focus:border-[#7B1125]"
                 />
               </div>
 
-              <div className="flex items-center justify-between font-bold py-2 border-b border-gray-100 gap-3">
-                <span className="text-gray-500">Container Charge</span>
-                <input
-                  type="number"
-                  value={containerCharge || ''}
-                  onChange={(e) => onContainerChange(Number(e.target.value))}
-                  placeholder="0"
-                  className="w-28 h-9 px-2.5 bg-white border border-gray-300 rounded-md text-[12px] text-gray-800 text-center font-bold shadow-xs focus:outline-none focus:ring-1 focus:ring-[#7B1125] focus:border-[#7B1125]"
-                />
-              </div>
-
-              <div className="space-y-2.5 border-b border-gray-100 py-2.5">
+              <div className="space-y-1.5 border-b border-gray-100 py-1.5">
                 <div className="flex items-center justify-between gap-2 font-bold">
                   <span className="text-gray-500">GST (item-wise)</span>
                   <span className="font-extrabold text-gray-900">₹{totals.tax.toFixed(2)}</span>
                 </div>
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-[11px] text-gray-500 font-bold shrink-0">On bill</span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[9.5px] text-gray-500 font-bold">On bill</span>
                   <div
-                    className="flex rounded-md border border-gray-200 overflow-hidden text-[11px] font-extrabold"
+                    className="flex rounded-md border border-gray-200 overflow-hidden text-[9.5px] font-extrabold"
                     role="group"
                     aria-label="GST on bill"
                   >
                     <button
                       type="button"
-                      onClick={() => onTaxIncludedChange(true)}
-                      className={`px-3.5 py-2 cursor-pointer transition-colors ${
-                        taxIncluded
-                          ? 'bg-[#7B1125] text-white'
-                          : 'bg-white text-gray-500 hover:bg-gray-50'
-                      }`}
-                      title="Prices include GST (GST not added again on the bill)"
-                    >
-                      Include GST
-                    </button>
-                    <button
-                      type="button"
                       onClick={() => onTaxIncludedChange(false)}
-                      className={`px-3.5 py-2 border-l border-gray-200 cursor-pointer transition-colors ${
+                      className={`px-2.5 py-1 cursor-pointer transition-colors ${
                         !taxIncluded
                           ? 'bg-[#7B1125] text-white'
                           : 'bg-white text-gray-500 hover:bg-gray-50'
                       }`}
                       title="Add GST on the bill (grand total increases)"
                     >
+                      Include GST
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onTaxIncludedChange(true)}
+                      className={`px-2.5 py-1 border-l border-gray-200 cursor-pointer transition-colors ${
+                        taxIncluded
+                          ? 'bg-[#7B1125] text-white'
+                          : 'bg-white text-gray-500 hover:bg-gray-50'
+                      }`}
+                      title="Do not add GST on the bill (grand total stays on item prices)"
+                    >
                       Exclude GST
                     </button>
                   </div>
                 </div>
-                <p className="text-[10px] text-gray-400 font-bold leading-snug">
-                  {taxIncluded
-                    ? 'Include GST → GST already in prices → grand total = item prices only.'
-                    : 'Exclude GST → GST is added → higher grand total.'}
+                <p className="text-[9px] text-gray-400 font-bold leading-snug">
+                  {!taxIncluded
+                    ? 'Include GST → GST is added → higher grand total.'
+                    : 'Exclude GST → GST not added → grand total = item prices only.'}
                 </p>
                 {(totals.gstSlabs?.length
                   ? totals.gstSlabs
@@ -1684,15 +1691,15 @@ export function BillingPanel({
                       },
                     ]
                 ).map((slab) => (
-                  <div key={`gst-slab-${slab.percent}`} className="space-y-1 pl-1">
-                    <div className="flex items-center justify-between font-bold text-[12px]">
+                  <div key={`gst-slab-${slab.percent}`} className="space-y-0.5 pl-1">
+                    <div className="flex items-center justify-between font-bold text-[11px]">
                       <span className="text-gray-500">
                         CGST
                         {slab.cgstPercent > 0 ? ` (${slab.cgstPercent}%)` : ''}
                       </span>
                       <span className="font-extrabold text-gray-900">₹{slab.cgst.toFixed(2)}</span>
                     </div>
-                    <div className="flex items-center justify-between font-bold text-[12px]">
+                    <div className="flex items-center justify-between font-bold text-[11px]">
                       <span className="text-gray-500">
                         SGST
                         {slab.sgstPercent > 0 ? ` (${slab.sgstPercent}%)` : ''}
@@ -1703,123 +1710,111 @@ export function BillingPanel({
                 ))}
               </div>
 
-              <div className="space-y-2.5 border-b border-gray-100 py-2">
-                <div className="flex items-center justify-between font-bold gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="text-gray-500">Service Tax</span>
-                    <button
-                      type="button"
-                      onClick={() => setShowServiceTaxInput(!showServiceTaxInput)}
-                      className="shrink-0 text-[11px] font-bold text-sky-600 hover:text-sky-700 px-2 py-0.5 rounded-md border border-sky-200 bg-sky-50 hover:bg-sky-100 cursor-pointer"
-                    >
-                      {showServiceTaxInput ? 'Done' : 'Edit'}
-                    </button>
-                  </div>
-                  <span className="font-extrabold text-gray-900 shrink-0">
-                    ₹{totals.serviceTax.toFixed(2)}
-                    {serviceTaxPercent > 0 && (
-                      <span className="text-[11px] text-gray-400 font-bold ml-1">({serviceTaxPercent}%)</span>
-                    )}
-                  </span>
+              <div className="flex items-center justify-between font-bold py-1 border-b border-gray-100">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-gray-500">Service Tax</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowServiceTaxInput(!showServiceTaxInput)}
+                    className="text-sky-600 hover:text-sky-700 underline font-medium cursor-pointer"
+                  >
+                    {showServiceTaxInput ? 'Done' : 'Edit'}
+                  </button>
+                  {showServiceTaxInput && (
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="number"
+                        value={serviceTaxPercent || ''}
+                        onChange={(e) => onServiceTaxPercentChange(Number(e.target.value) || 0)}
+                        placeholder="0"
+                        min={0}
+                        max={100}
+                        className="w-14 h-6 px-1.5 bg-white border border-gray-300 rounded text-[11px] text-gray-800 text-center font-bold focus:outline-none focus:border-[#7B1125]"
+                      />
+                      <span className="text-[10px] text-gray-500 font-bold">%</span>
+                      <span className="text-[9px] text-gray-400 font-bold">(optional)</span>
+                    </div>
+                  )}
                 </div>
-                {showServiceTaxInput && (
-                  <div className="flex items-center gap-2.5">
-                    <input
-                      type="number"
-                      value={serviceTaxPercent || ''}
-                      onChange={(e) => onServiceTaxPercentChange(Number(e.target.value) || 0)}
-                      placeholder="0"
-                      min={0}
-                      max={100}
-                      className="w-28 h-9 px-2.5 bg-white border border-gray-300 rounded-md text-[12px] text-gray-800 text-center font-bold shadow-xs focus:outline-none focus:ring-1 focus:ring-[#7B1125] focus:border-[#7B1125]"
-                    />
-                    <span className="text-[11px] text-gray-500 font-bold">%</span>
-                    <span className="text-[10px] text-gray-400 font-bold">(optional)</span>
-                  </div>
-                )}
+                <span className="font-extrabold text-gray-900 shrink-0">
+                  ₹{totals.serviceTax.toFixed(2)}
+                  {serviceTaxPercent > 0 && (
+                    <span className="text-[10px] text-gray-400 font-bold ml-1">({serviceTaxPercent}%)</span>
+                  )}
+                </span>
               </div>
 
-              <div className="space-y-2.5 border-b border-gray-100 py-2">
-                <div className="flex items-center justify-between font-bold gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="text-gray-500">Round Off</span>
+              <div className="flex items-center justify-between font-bold py-1 border-b border-gray-100">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-gray-500">Round Off</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowRoundOffInput(!showRoundOffInput)}
+                    className="text-sky-600 hover:text-sky-700 underline font-medium cursor-pointer"
+                  >
+                    {showRoundOffInput ? 'Done' : 'Edit'}
+                  </button>
+                  {totals.roundOffIsManual ? (
                     <button
                       type="button"
-                      onClick={() => setShowRoundOffInput(!showRoundOffInput)}
-                      className="shrink-0 text-[11px] font-bold text-sky-600 hover:text-sky-700 px-2 py-0.5 rounded-md border border-sky-200 bg-sky-50 hover:bg-sky-100 cursor-pointer"
-                    >
-                      {showRoundOffInput ? 'Done' : 'Edit'}
-                    </button>
-                    {totals.roundOffIsManual ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onRoundOffAuto();
-                          setShowRoundOffInput(false);
-                        }}
-                        className="shrink-0 text-[11px] text-gray-500 hover:text-gray-700 underline font-bold cursor-pointer"
-                        title="Reset to nearest rupee"
-                      >
-                        Auto
-                      </button>
-                    ) : null}
-                  </div>
-                  <span className="font-extrabold text-gray-900 shrink-0">
-                    {totals.roundOff > 0 ? '+' : ''}
-                    ₹{totals.roundOff.toFixed(2)}
-                  </span>
-                </div>
-                {showRoundOffInput && (
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-[11px] text-gray-500 font-bold">₹</span>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={totals.roundOff}
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        if (raw === '' || raw === '-') {
-                          onRoundOffChange(0);
-                          return;
-                        }
-                        const next = Number(raw);
-                        if (Number.isNaN(next)) return;
-                        onRoundOffChange(Math.max(-100, Math.min(100, next)));
+                      onClick={() => {
+                        onRoundOffAuto();
+                        setShowRoundOffInput(false);
                       }}
-                      className="w-28 h-9 px-2.5 bg-white border border-gray-300 rounded-md text-[12px] text-gray-800 text-center font-bold shadow-xs focus:outline-none focus:ring-1 focus:ring-[#7B1125] focus:border-[#7B1125]"
-                    />
-                  </div>
-                )}
+                      className="text-[10px] text-gray-500 hover:text-gray-700 underline font-bold cursor-pointer"
+                      title="Reset to nearest rupee"
+                    >
+                      Auto
+                    </button>
+                  ) : null}
+                  {showRoundOffInput && (
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] text-gray-500 font-bold">₹</span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={totals.roundOff}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          if (raw === '' || raw === '-') {
+                            onRoundOffChange(0);
+                            return;
+                          }
+                          const next = Number(raw);
+                          if (Number.isNaN(next)) return;
+                          onRoundOffChange(Math.max(-100, Math.min(100, next)));
+                        }}
+                        className="w-16 h-6 px-1.5 bg-white border border-gray-300 rounded text-[11px] text-gray-800 text-center font-bold focus:outline-none focus:border-[#7B1125]"
+                      />
+                    </div>
+                  )}
+                </div>
+                <span className="font-extrabold text-gray-900 shrink-0">
+                  {totals.roundOff > 0 ? '+' : ''}
+                  ₹{totals.roundOff.toFixed(2)}
+                </span>
               </div>
 
-              <div className="flex items-center justify-between font-bold py-2 text-[15px]">
+              <div className="flex items-center justify-between font-bold py-1 text-[14px]">
                 <span className="text-gray-700">Grand Total</span>
                 <span className="font-black text-[#7B1125]">₹{totals.total.toFixed(2)}</span>
               </div>
 
-              <p className="text-[10px] text-gray-400 leading-snug pt-1">
+              <p className="text-[9px] text-gray-400 leading-snug">
                 GST % comes from each item’s tax slab. Round off can be edited; Save Changes stores it on the bill.
               </p>
         </div>
       </Dialog>
-
       <KotChangeReasonDialog
-        open={isDiscountReasonOpen}
-        title="Manual Discount Reason"
-        message="Enter a reason for applying or modifying this manual discount."
-        reasonPlaceholder="Why is manual discount being applied?"
-        confirmLabel="Save Changes"
-        loading={busy}
-        zClassName="z-[110]"
-        onConfirm={(reason) => {
-          onDiscountReasonChange(reason);
-          void finishSaveSummary(reason);
-        }}
-        onCancel={() => {
-          if (busy) return;
-          setIsDiscountReasonOpen(false);
-          setIsSummaryExpanded(true);
-        }}
+        open={showDiscountReasonDialog}
+        title="Discount Reason"
+        message="Enter a reason for applying this manual discount."
+        reasonPlaceholder="Why is this discount being applied?"
+        initialReason={discountReason}
+        confirmLabel="Confirm Discount"
+        verifyWithKitchenChange={needsKitchenChangeReason}
+        onConfirm={confirmDiscountReason}
+        onCancel={() => setShowDiscountReasonDialog(false)}
       />
     </div>
   );

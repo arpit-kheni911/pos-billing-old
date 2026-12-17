@@ -1,3 +1,4 @@
+import { isAxiosError } from 'axios';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { OPERATIONS_BASE } from '../utils/sectionPath';
@@ -284,7 +285,7 @@ export default function KotListingPage() {
     }
   };
 
-  const handleCancelConfirm = async (reason: string) => {
+  const handleCancelConfirm = async (reason: string, pin?: string) => {
     if (!cancelRow) return;
     const trimmed = reason.trim();
     if (!trimmed) {
@@ -296,13 +297,16 @@ export default function KotListingPage() {
         kotId: cancelRow.kotId,
         status: 'cancelled',
         reason: trimmed,
+        twoFactorPin: pin,
       });
       toast.success(`KOT ${cancelRow.kotNo} cancelled`);
       setCancelRow(null);
       void refetchKotList();
     } catch (err) {
       toast.error(
-        err instanceof Error ? err.message : 'Could not cancel KOT',
+        isAxiosError(err)
+          ? err.response?.data?.message || 'Could not cancel KOT'
+          : err instanceof Error ? err.message : 'Could not cancel KOT',
       );
     }
   };
@@ -684,9 +688,7 @@ export default function KotListingPage() {
         }
         confirmLabel="Cancel KOT"
         loading={updateKotStatus.isPending}
-        onConfirm={(reason) => {
-          void handleCancelConfirm(reason);
-        }}
+        onConfirm={handleCancelConfirm}
         onCancel={() => {
           if (updateKotStatus.isPending) return;
           setCancelRow(null);

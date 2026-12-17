@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
 import { Button } from '../../button/Button';
-import { CustomSelect } from '../../CustomSelect';
 
 export interface AdvancedFilters {
   from_date?: string;
@@ -10,7 +9,6 @@ export interface AdvancedFilters {
   customer_name?: string;
   customer_mobile?: string;
   status?: string;
-  payment_type?: string;
   amount_op?: string;
   amount_val?: string;
 }
@@ -110,58 +108,36 @@ export function OrderAdvancedFilterModal({
         />
       </label>
 
-      <label className="min-w-[150px] space-y-1">
+      <label className="min-w-[140px] space-y-1">
         <span className="block text-[10px] font-bold text-gray-700">Order Status</span>
-        <CustomSelect
+        <select
           value={localFilters.status || ''}
-          onChange={(e) => handleChange('status', String(e.target.value))}
-          options={[
-            { value: '', label: 'All Statuses' },
-            { value: 'Saved', label: 'Saved' },
-            { value: 'Printed', label: 'Printed' },
-            { value: 'Paid', label: 'Paid' },
-            { value: 'Cancelled', label: 'Cancelled' },
-          ]}
-          height="36px"
-          width="w-[150px]"
-        />
-      </label>
-
-      <label className="min-w-[150px] space-y-1">
-        <span className="block text-[10px] font-bold text-gray-700">Payment Type</span>
-        <CustomSelect
-          value={localFilters.payment_type || ''}
-          onChange={(e) => handleChange('payment_type', String(e.target.value))}
-          options={[
-            { value: '', label: 'All Payments' },
-            { value: 'Unpaid', label: 'Unpaid' },
-            { value: 'Cash', label: 'Cash' },
-            { value: 'Card', label: 'Card' },
-            { value: 'UPI', label: 'UPI' },
-            { value: 'Other', label: 'Other' },
-          ]}
-          height="36px"
-          width="w-[150px]"
-        />
+          onChange={(e) => handleChange('status', e.target.value)}
+          className={fieldClass}
+        >
+          <option value="">All Statuses</option>
+          <option value="Saved">Saved</option>
+          <option value="Printed">Printed</option>
+          <option value="Paid">Paid</option>
+          <option value="Cancelled">Cancelled</option>
+        </select>
       </label>
 
       <label className="space-y-1">
         <span className="block text-[10px] font-bold text-gray-700">Amount Rule</span>
         <div className="flex gap-2">
-          <CustomSelect
+          <select
             value={localFilters.amount_op || ''}
-            onChange={(e) => handleChange('amount_op', String(e.target.value))}
-            options={[
-              { value: '', label: 'Op' },
-              { value: '=', label: '=' },
-              { value: '>', label: '>' },
-              { value: '>=', label: '>=' },
-              { value: '<', label: '<' },
-              { value: '<=', label: '<=' },
-            ]}
-            height="36px"
-            width="w-[72px]"
-          />
+            onChange={(e) => handleChange('amount_op', e.target.value)}
+            className="h-9 w-[72px] rounded-md border border-gray-200 bg-white px-2 text-[11px] outline-none focus:border-[#7B1125] focus:ring-2 focus:ring-[#7B1125]/10"
+          >
+            <option value="">Op</option>
+            <option value="=">=</option>
+            <option value=">">&gt;</option>
+            <option value=">=">&gt;=</option>
+            <option value="<">&lt;</option>
+            <option value="<=">&lt;=</option>
+          </select>
           <input
             type="number"
             placeholder="Amount"
@@ -183,7 +159,7 @@ export function OrderAdvancedFilterModal({
         <button
           type="button"
           onClick={handleApply}
-          className="inline-flex h-9 items-center gap-2 rounded-md bg-[#7B1125] px-5 text-[11px] font-bold text-white shadow-sm hover:bg-[#65101F] cursor-pointer"
+          className="inline-flex h-9 items-center gap-2 rounded-md bg-[#7B1125] px-5 text-[11px] font-bold text-white shadow-sm hover:bg-[#65101F]"
         >
           <Search className="h-3.5 w-3.5" />
           Search

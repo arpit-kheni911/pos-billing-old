@@ -48,24 +48,6 @@ const EMPTY_AREAS: TableAreaDropdown[] = [];
 
 type PrimaryTab = 'online' | 'offline' | 'dinein';
 
-/** Parcel / online menus mark Off as both unavailable and inactive. */
-function isChannelItemOn(rec: Pick<ItemRecord, 'is_available' | 'is_active'>): boolean {
-  return rec.is_available !== false && rec.is_active !== false;
-}
-
-function availabilityEntries(
-  ids: string[],
-  status: 'on' | 'off',
-  syncActive: boolean,
-) {
-  const on = status === 'on';
-  return ids.map((id) =>
-    syncActive
-      ? { id, is_available: on, is_active: on }
-      : { id, is_available: on },
-  );
-}
-
 function resolveMenuForTab(
   menus: MenuRecord[],
   tab: PrimaryTab,
@@ -91,9 +73,8 @@ export function ItemOnOffPage() {
   const queryClient = useQueryClient();
 
   // Live data: dine-in menu → categories + items for this outlet.
-  // Online/Parcel/Delivery: PUT /menu/item/bulk-update { is_available, is_active }
-  // DineIn QR: PUT /menu/item/bulk-update { is_available } (keep is_active)
-  // Offline areas: PUT /menu/item/area-stock/bulk-update { area_id, items }
+  // Online/DineIn: PUT /menu/item/bulk-update { is_available }
+  // Offline:      PUT /menu/item/area-stock/bulk-update { area_id, items }
   const {
     data: dineIn,
     isLoading: menuLoading,
@@ -129,7 +110,7 @@ export function ItemOnOffPage() {
     isFetching: itemsFetching,
     isError: itemsError,
     refetch: refetchItems,
-  } = useItems({ menuId, limit: 1000, activeOnly: false });
+  } = useItems({ menuId, limit: 1000, activeOnly: true });
   
   const availabilityMutation = useItemAvailabilityMutation(menuId);
   const areaStockMutation = useAreaStockMutation(menuId);
@@ -155,18 +136,18 @@ export function ItemOnOffPage() {
   const { data: parcelItems = EMPTY_ITEMS } = useItems({
     menuId: isAreaMode ? parcelMenuId : undefined,
     limit: 1000,
-    activeOnly: false,
+    activeOnly: true,
   });
   const { data: deliveryItems = EMPTY_ITEMS } = useItems({
     menuId: isAreaMode ? deliveryMenuId : undefined,
     limit: 1000,
-    activeOnly: false,
+    activeOnly: true,
   });
 
   const parcelAvailByName = useMemo(() => {
     const map = new Map<string, { id: string; available: boolean }>();
     parcelItems.forEach((it) => {
-      map.set(it.name, { id: it.id, available: isChannelItemOn(it) });
+      map.set(it.name, { id: it.id, available: it.is_available !== false });
     });
     return map;
   }, [parcelItems]);
@@ -174,7 +155,7 @@ export function ItemOnOffPage() {
   const deliveryAvailByName = useMemo(() => {
     const map = new Map<string, { id: string; available: boolean }>();
     deliveryItems.forEach((it) => {
-      map.set(it.name, { id: it.id, available: isChannelItemOn(it) });
+      map.set(it.name, { id: it.id, available: it.is_available !== false });
     });
     return map;
   }, [deliveryItems]);
@@ -242,7 +223,7 @@ export function ItemOnOffPage() {
               id: rec.id,
               name: rec.name,
               category: rec.category_id,
-              status: (isChannelItemOn(rec) ? 'on' : 'off') as 'on' | 'off',
+              status: (rec.is_available ? 'on' : 'off') as 'on' | 'off',
               hasPartialChanges: false,
               areaIds,
               areaStocks,
@@ -269,7 +250,7 @@ export function ItemOnOffPage() {
           id: rec.id,
           name: rec.name,
           category: rec.category_id,
-          status: (isChannelItemOn(rec) ? 'on' : 'off') as 'on' | 'off',
+          status: (rec.is_available ? 'on' : 'off') as 'on' | 'off',
           hasPartialChanges: false,
           areaIds,
           areaStocks,
@@ -508,7 +489,7 @@ export function ItemOnOffPage() {
 
       if (areaTarget === 'parcel' || areaTarget === 'delivery') {
         availabilityMutation.mutate(
-          availabilityEntries(ids, status, true),
+          ids.map((id) => ({ id, is_available: status === 'on' })),
           {
             onSuccess: () => toast.success(`Updated ${ids.length} item(s) for ${areaTarget}`),
             onError: () => {
@@ -568,7 +549,10 @@ export function ItemOnOffPage() {
                     .filter((it: { name: string }) => sourceNames.has(it.name))
                     .map((it: { id: string }) => it.id);
                   if (targetIdsToUpdate.length > 0) {
-                    const payload = availabilityEntries(targetIdsToUpdate, status, true);
+                    const payload = targetIdsToUpdate.map((id: string) => ({
+                      id,
+                      is_available: status === 'on',
+                    }));
                     await itemService.bulkUpdate(payload, outletId, targetMenuId);
                   }
                 } catch (e) {
@@ -594,7 +578,7 @@ export function ItemOnOffPage() {
     }
 
     availabilityMutation.mutate(
-      availabilityEntries(ids, status, activeTab === 'online'),
+      ids.map((id) => ({ id, is_available: status === 'on' })),
       {
         onSuccess: () =>
           toast.success(`Updated ${ids.length} item(s) to ${status.toUpperCase()}`),
@@ -743,7 +727,7 @@ export function ItemOnOffPage() {
     }
 
     await itemService.bulkUpdate(
-      [{ id: targetId, is_available: available, is_active: available }],
+      [{ id: targetId, is_available: available }],
       outletId,
       targetMenuId,
     );

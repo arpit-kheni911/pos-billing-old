@@ -119,17 +119,14 @@ export function OrderTable({
                   <td className="px-3 py-2 whitespace-nowrap">
                     <button
                       type="button"
-                      onClick={() =>
-                        order.status === 'Cancelled'
-                          ? onViewDetails(order)
-                          : openBilling(order)
-                      }
+                      onClick={() => openBilling(order)}
                       title={
                         order.status === 'Cancelled'
-                          ? 'View order details'
+                          ? 'View order'
                           : 'Open in billing'
                       }
-                      className="underline text-blue-700 hover:text-blue-900 font-bold cursor-pointer outline-none"
+                      disabled={order.status === 'Cancelled'}
+                      className="underline text-blue-700 hover:text-blue-900 font-bold cursor-pointer outline-none disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {order.orderNo}
                     </button>
@@ -215,17 +212,14 @@ export function OrderTable({
                   <td className="px-3 py-2 text-right tabular-nums">
                     <button
                       type="button"
-                      onClick={() =>
-                        order.status === 'Cancelled'
-                          ? onViewDetails(order)
-                          : openBilling(order)
-                      }
+                      onClick={() => openBilling(order)}
                       title={
                         order.status === 'Cancelled'
-                          ? 'View order details'
+                          ? 'View order'
                           : 'Open in billing'
                       }
-                      className={`${styles.totalColor} cursor-pointer hover:opacity-80 outline-none`}
+                      disabled={order.status === 'Cancelled'}
+                      className={`${styles.totalColor} cursor-pointer hover:opacity-80 outline-none disabled:opacity-50 disabled:cursor-not-allowed`}
                     >
                       {order.grandTotal.toFixed(2)}
                     </button>
@@ -288,17 +282,9 @@ export function OrderTable({
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() =>
-                      order.status === 'Cancelled'
-                        ? onViewDetails(order)
-                        : openBilling(order)
-                    }
-                    title={
-                      order.status === 'Cancelled'
-                        ? 'View order details'
-                        : 'Open in billing'
-                    }
-                    className="underline text-blue-800 hover:text-blue-900 font-extrabold text-[13px] text-left outline-none cursor-pointer"
+                    onClick={() => openBilling(order)}
+                    disabled={order.status === 'Cancelled'}
+                    className="underline text-blue-800 hover:text-blue-900 font-extrabold text-[13px] text-left outline-none disabled:opacity-50"
                   >
                     #{order.orderNo}
                   </button>
