@@ -59,7 +59,10 @@ const paymentLabel = (order: OrderRecord): string => {
 };
 
 /** Maps a backend OrderRecord onto the Order shape used by the orders/live views. */
-export function mapOrderRecordToView(order: OrderRecord): Order {
+export function mapOrderRecordToView(
+  order: OrderRecord,
+  options: { includeCancelledItems?: boolean } = {},
+): Order {
   const captainName = order.captain
     ? [order.captain.first_name, order.captain.last_name].filter(Boolean).join(' ') || undefined
     : undefined;
@@ -80,45 +83,26 @@ export function mapOrderRecordToView(order: OrderRecord): Order {
       return p.startsWith('NAME:') ? '' : p;
     })(),
     customerName: order.customer?.name || '',
-    customerAddress: order.customer?.address || null,
-    customerGstNo: (order.customer as { gst_no?: string | null } | null)?.gst_no || null,
-    noOfPersons: order.no_of_persons ?? null,
-    notes: order.notes || null,
     paymentType: paymentLabel(order),
     myAmount: Number(order.subtotal),
     tax: Number(order.tax_amount),
-    taxPercent: Number(order.tax_percent || 0),
-    taxIncluded: Boolean(order.tax_included),
-    gstSlabs: Array.isArray(order.gst_slabs) ? order.gst_slabs : undefined,
     discount: Number(order.discount_amount),
     discountType: order.discount_type,
     discountValue: Number(order.discount_value || 0),
-    discountReason: order.discount_reason || null,
     areaDiscountPercent: Number(order.area?.discount_percent || 0),
-    deliveryCharge: Number(order.delivery_charge || 0),
-    serviceCharge: Number(order.service_charge || 0),
-    containerCharge: Number(order.container_charge || 0),
-    roundOff: Number(order.round_off || 0),
-    paidAmount: Number(order.paid_amount || 0),
-    waivedOffAmount: Number(order.waived_off_amount || 0),
-    payments: (order.payments || []).map((p) => ({
-      method: METHOD_LABEL[p.method] || p.method,
-      amount: Number(p.amount || 0),
-      reference: p.reference,
-    })),
     grandTotal: Number(order.total),
     created: formatOrderDateTime(order.created_at || order.business_date),
     status: STATUS_MAP[order.status] || 'Saved',
     biller: 'Billing',
-    items: (order.status === 'cancelled'
-      ? (order.items || [])
-      : (order.items || []).filter((oi) => oi.status !== 'cancelled')
-    ).map((oi) => ({
+    items: (order.items || [])
+      .filter((oi) => options.includeCancelledItems || oi.status !== 'cancelled')
+      .map((oi) => ({
         id: oi.id,
         name: oi.variant_name ? `${oi.name} (${oi.variant_name})` : oi.name,
         qty: oi.quantity,
         price: Number(oi.unit_price) + Number(oi.addons_total),
         total: Number(oi.line_total),
+        status: oi.status === 'cancelled' ? 'cancelled' : undefined,
         note: (oi.modifiers || []).map((m) => (m.quantity > 1 ? `${m.name} x${m.quantity}` : m.name)).join(', ') || oi.notes || undefined,
       })),
   };

@@ -7,7 +7,6 @@ import { orderBoardQueue } from './OrderLiveCard';
 import { OrderDetailsModal } from './OrderDetailsModal';
 import { OrderAdvancedFilterModal } from './OrderAdvancedFilterModal';
 import type { Order } from './orderMockData';
-import { ConfirmDialog } from '../../ConfirmDialog';
 import { KotChangeReasonDialog } from '../../items/KotChangeReasonDialog';
 import { CaptainPickerModal } from '../CaptainPickerModal';
 import { useCancelOrder, useLiveOrders, useUpdateKotStatus } from '../../../hooks/useOrders';
@@ -71,7 +70,6 @@ export function OrderView({ viewDetails, queue, onCounts }: OrderViewProps) {
     customer_name?: string;
     customer_mobile?: string;
     status?: string;
-    payment_type?: string;
     amount_op?: string;
     amount_val?: string;
   }>({});
@@ -83,7 +81,6 @@ export function OrderView({ viewDetails, queue, onCounts }: OrderViewProps) {
     advancedFilters.customer_name,
     advancedFilters.customer_mobile,
     advancedFilters.status,
-    advancedFilters.payment_type,
     advancedFilters.amount_val,
   ].filter((value) => Boolean(value?.trim())).length;
 
@@ -134,7 +131,6 @@ export function OrderView({ viewDetails, queue, onCounts }: OrderViewProps) {
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [cancelTarget, setCancelTarget] = useState<Order | null>(null);
-  const [cancelReasonTarget, setCancelReasonTarget] = useState<Order | null>(null);
   const [captainTarget, setCaptainTarget] = useState<Order | null>(null);
 
   const handleViewDetails = async (order: Order) => {
@@ -144,7 +140,13 @@ export function OrderView({ viewDetails, queue, onCounts }: OrderViewProps) {
     if (!id) return;
     try {
       const res = await orderService.details(id, outletId);
-      if (res?.data) setSelectedOrder(mapOrderRecordToView(res.data as OrderRecord));
+      if (res?.data) {
+        setSelectedOrder(
+          mapOrderRecordToView(res.data as OrderRecord, {
+            includeCancelledItems: true,
+          }),
+        );
+      }
     } catch {
       /* keep summary */
     }
@@ -280,28 +282,18 @@ export function OrderView({ viewDetails, queue, onCounts }: OrderViewProps) {
     });
   };
 
-  const handleConfirmCancelStep = () => {
+  const handleCancel = async (reason: string, pin?: string) => {
     if (!cancelTarget) return;
-    setCancelReasonTarget(cancelTarget);
-    setCancelTarget(null);
-  };
-
-  const handleCancel = async (reason: string) => {
-    if (!cancelReasonTarget) return;
-    const trimmed = reason.trim();
-    if (!trimmed) {
-      toast.error('Please enter a cancel reason');
-      return;
-    }
-    const id = cancelReasonTarget.id || idByOrderNo.get(cancelReasonTarget.orderNo);
+    const id = idByOrderNo.get(cancelTarget.orderNo);
     if (!id) return;
     try {
-      await cancelOrder.mutateAsync({ orderId: id, reason: trimmed });
-      toast.error(`Order #${cancelReasonTarget.orderNo} cancelled.`);
-      setCancelReasonTarget(null);
+      await cancelOrder.mutateAsync({ orderId: id, reason, twoFactorPin: pin });
+      toast.error(`Order #${cancelTarget.orderNo} cancelled.`);
       refetch();
     } catch {
       toast.error('Could not cancel order');
+    } finally {
+      setCancelTarget(null);
     }
   };
 
@@ -365,35 +357,14 @@ export function OrderView({ viewDetails, queue, onCounts }: OrderViewProps) {
         onPrint={handlePrint}
       />
 
-      <ConfirmDialog
+      <KotChangeReasonDialog
         open={!!cancelTarget}
         title="Cancel Order"
-        message={`Are you sure you want to cancel Order #${cancelTarget?.orderNo}? This action cannot be undone.`}
-        confirmLabel="Cancel Order"
-        cancelLabel="Keep Order"
-        variant="danger"
-        onConfirm={handleConfirmCancelStep}
-        onCancel={() => setCancelTarget(null)}
-      />
-
-      <KotChangeReasonDialog
-        open={!!cancelReasonTarget}
-        title={
-          cancelReasonTarget
-            ? `Cancel Order #${cancelReasonTarget.orderNo}`
-            : 'Cancel Order'
-        }
-        message="Enter a reason to cancel this order. This cannot be undone."
-        reasonPlaceholder="Why is this order being cancelled?"
+        message={`Enter a reason to cancel Order #${cancelTarget?.orderNo}. This action cannot be undone.`}
         confirmLabel="Cancel Order"
         loading={cancelOrder.isPending}
-        onConfirm={(reason) => {
-          void handleCancel(reason);
-        }}
-        onCancel={() => {
-          if (cancelOrder.isPending) return;
-          setCancelReasonTarget(null);
-        }}
+        onConfirm={handleCancel}
+        onCancel={() => setCancelTarget(null)}
       />
     </div>
   );
