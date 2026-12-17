@@ -122,6 +122,7 @@ export function HoldPage() {
       toast.error(
         typeof axiosMsg === 'string' ? axiosMsg : 'Could not cancel order',
       );
+      throw err;
     }
   };
 

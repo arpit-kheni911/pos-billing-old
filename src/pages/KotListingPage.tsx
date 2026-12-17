@@ -308,6 +308,7 @@ export default function KotListingPage() {
           ? err.response?.data?.message || 'Could not cancel KOT'
           : err instanceof Error ? err.message : 'Could not cancel KOT',
       );
+      throw err;
     }
   };
 

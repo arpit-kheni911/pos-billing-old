@@ -23,3 +23,7 @@ release
 *.sln
 *.sw?
 config.bat
+
+!.env.example
+!.env.release.example
+.merge-verification/

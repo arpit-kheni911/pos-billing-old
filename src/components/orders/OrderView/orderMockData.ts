@@ -10,8 +10,20 @@ export interface OrderItem {
 
 export type OrderStatus = 'Saved' | 'Printed' | 'Cancelled' | 'Paid';
 
+export interface OrderGstSlab {
+  percent: number;
+  tax: number;
+  cgst: number;
+  sgst: number;
+  cgstPercent: number;
+  sgstPercent: number;
+}
+
 export interface Order {
   id?: string;
+  orderCode?: string;
+  billCode?: string | null;
+  businessDate?: string;
   captainName?: string;
   captainId?: string | null;
   orderNo: string;
@@ -20,13 +32,28 @@ export interface Order {
   section?: string; // e.g. "Dine In", "Terrace", "AC", "Online"
   customerPhone?: string;
   customerName?: string;
+  customerAddress?: string | null;
+  customerGstNo?: string | null;
+  noOfPersons?: number | null;
+  notes?: string | null;
   paymentType: string; // e.g. "Other [HDFC]", "Cash", "Swiggy", "Zomato"
   myAmount: number;
   tax: number;
+  taxPercent?: number;
+  taxIncluded?: boolean;
+  gstSlabs?: OrderGstSlab[];
   discount: number;
   discountType?: 'flat' | 'percentage';
   discountValue?: number;
+  discountReason?: string | null;
   areaDiscountPercent?: number;
+  deliveryCharge?: number;
+  serviceCharge?: number;
+  containerCharge?: number;
+  roundOff?: number;
+  paidAmount?: number;
+  waivedOffAmount?: number;
+  payments?: { method: string; amount: number; reference?: string }[];
   grandTotal: number;
   created: string;
   status: OrderStatus;
