@@ -32,3 +32,7 @@ contextBridge.exposeInMainWorld('desktopUpdate', {
     return () => ipcRenderer.removeListener('desktop-update:state', handler);
   },
 });
+
+contextBridge.exposeInMainWorld('desktopBranding', {
+  readConfig: () => ipcRenderer.invoke('desktop-branding:read-config'),
+});

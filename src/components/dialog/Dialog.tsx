@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { Button, type ButtonProps } from '../button/Button';
+import { ModalLayer } from './ModalLayer';
+import { dialogBackdropClass } from './dialogStyles';
 
 const SIZE_CLASS = {
   sm: 'max-w-sm',
@@ -30,6 +32,7 @@ export type DialogProps = {
   panelClassName?: string;
   /** Overlay stacking. Default matches Admin ConfirmDialog. */
   zClassName?: string;
+  stacked?: boolean;
 };
 
 /**
@@ -50,18 +53,19 @@ export function Dialog({
   footerClassName = '',
   panelClassName = '',
   zClassName = 'z-[100]',
+  stacked = false,
 }: DialogProps) {
   if (!open) return null;
 
-  return (
-    <div
-      className={`fixed inset-0 ${zClassName} flex items-center justify-center p-3 sm:p-4`}
-    >
+  const placement = 'flex items-center justify-center p-3 sm:p-4';
+  const content = (
+    <>
       <button
         type="button"
-        className="absolute inset-0 bg-black/40 backdrop-blur-[1px]"
+        className={`absolute inset-0 ${dialogBackdropClass}`}
         onClick={closeDisabled ? undefined : onClose}
         aria-label="Close"
+        tabIndex={stacked ? -1 : undefined}
         disabled={closeDisabled}
       />
       <div
@@ -109,7 +113,12 @@ export function Dialog({
           </div>
         )}
       </div>
-    </div>
+    </>
+  );
+  return stacked ? (
+    <ModalLayer className={placement}>{content}</ModalLayer>
+  ) : (
+    <div className={`fixed inset-0 ${zClassName} ${placement}`}>{content}</div>
   );
 }
 

@@ -230,6 +230,11 @@ function createPrintEngine() {
 }
 
 function registerPrintIpc() {
+  ipcMain.handle('desktop-branding:read-config', (event) => {
+    if (event.sender !== mainWindow?.webContents || event.senderFrame?.url !== mainWindow.webContents.getURL()) return null;
+    return fs.promises.readFile(path.join(__dirname, '..', 'dist', 'branding', 'branding.json'), 'utf8');
+  });
+
   ipcMain.handle('desktop-print:status', async () => ({
     ok: true,
     version: DESKTOP_VERSION,
