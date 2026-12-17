@@ -101,6 +101,8 @@ export interface BillingTotals {
   serviceTax: number;
   serviceTaxPercent: number;
   delivery: number;
+  /** Order-level container / packing charge. */
+  containerCharge: number;
   roundOff: number;
   /** Nearest-rupee auto value (for Auto reset hint). */
   autoRoundOff?: number;
@@ -199,10 +201,12 @@ interface BillingPanelProps {
   discountType: 'flat' | 'percentage';
   discountValue: number;
   discountReason: string;
-  onDiscountReasonChange: (reason: string) => void;
+  onDiscountReasonChange: (value: string) => void;
   onDiscountChange: (type: 'flat' | 'percentage', value: number) => void;
   deliveryCharge: number;
   onDeliveryChange: (value: number) => void;
+  containerCharge: number;
+  onContainerChange: (value: number) => void;
   taxIncluded: boolean;
   onTaxIncludedChange: (included: boolean) => void;
   /** Optional service tax rate (%). 0 = off. */
@@ -293,6 +297,8 @@ export function BillingPanel({
   onDiscountChange,
   deliveryCharge,
   onDeliveryChange,
+  containerCharge,
+  onContainerChange,
   taxIncluded,
   onTaxIncludedChange,
   serviceTaxPercent,
@@ -375,6 +381,7 @@ export function BillingPanel({
     discountValue: number;
     discountReason: string;
     deliveryCharge: number;
+    containerCharge: number;
     taxIncluded: boolean;
     serviceTaxPercent: number;
     roundOffManual: number | null;
@@ -510,6 +517,7 @@ export function BillingPanel({
     discountValue,
     discountReason: reason,
     deliveryCharge,
+    containerCharge,
     taxIncluded,
     serviceTaxPercent,
     roundOffManual,
@@ -528,6 +536,7 @@ export function BillingPanel({
       );
       onDiscountReasonChange(summarySnapshot.discountReason);
       onDeliveryChange(summarySnapshot.deliveryCharge);
+      onContainerChange(summarySnapshot.containerCharge);
       onTaxIncludedChange(summarySnapshot.taxIncluded);
       onServiceTaxPercentChange(summarySnapshot.serviceTaxPercent);
       if (summarySnapshot.roundOffManual === null) {
@@ -1634,6 +1643,19 @@ export function BillingPanel({
                   className="w-16 h-7 px-1.5 bg-white border border-gray-300 rounded text-[11.5px] text-gray-800 text-center font-bold focus:outline-none focus:border-[#7B1125]"
                 />
               </div>
+
+              <label className="flex items-center justify-between font-bold py-1.5 border-b border-gray-100 gap-2">
+                <span className="text-gray-500">Container Charge</span>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={containerCharge || ''}
+                  onChange={(event) => onContainerChange(Math.max(0, Number(event.target.value) || 0))}
+                  placeholder="0"
+                  className="w-16 h-7 px-1.5 bg-white border border-gray-300 rounded text-[11.5px] text-gray-800 text-center font-bold focus:outline-none focus:border-[#7B1125]"
+                />
+              </label>
 
               <div className="space-y-1.5 border-b border-gray-100 py-1.5">
                 <div className="flex items-center justify-between gap-2 font-bold">

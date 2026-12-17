@@ -85,6 +85,7 @@ export function ItemsPage() {
   const [discountValue, setDiscountValue] = useState<number>(0);
   const [discountReason, setDiscountReason] = useState('');
   const [deliveryCharge, setDeliveryCharge] = useState<number>(0);
+  const [containerCharge, setContainerCharge] = useState<number>(0);
   const [taxIncluded, setTaxIncluded] = useState<boolean>(false);
   const [comment, setComment] = useState('');
   const [serviceTaxPercent, setServiceTaxPercent] = useState<number>(0);
@@ -474,6 +475,7 @@ export function ItemsPage() {
     setDiscountValue(0);
     setDiscountReason('');
     setDeliveryCharge(0);
+    setContainerCharge(0);
     setTaxIncluded(false);
     setServiceTaxPercent(0);
     setRoundOffManual(null);
@@ -606,8 +608,8 @@ export function ItemsPage() {
 
     const serviceTax = serviceTaxPercent > 0 ? round2((taxable * serviceTaxPercent) / 100) : 0;
     const beforeRound = taxIncluded
-      ? round2(taxable + deliveryCharge + serviceTax)
-      : round2(taxable + gst.tax + deliveryCharge + serviceTax);
+      ? round2(taxable + deliveryCharge + serviceTax + containerCharge)
+      : round2(taxable + gst.tax + deliveryCharge + serviceTax + containerCharge);
     const autoRoundOff = round2(Math.round(beforeRound) - beforeRound);
     const roundOff =
       roundOffManual !== null ? round2(roundOffManual) : autoRoundOff;
@@ -629,6 +631,7 @@ export function ItemsPage() {
       serviceTax,
       serviceTaxPercent,
       delivery: round2(deliveryCharge),
+      containerCharge: round2(containerCharge),
       roundOff,
       autoRoundOff,
       roundOffIsManual: roundOffManual !== null,
@@ -641,6 +644,7 @@ export function ItemsPage() {
     discountValue,
     currentAreaDiscountPercent,
     deliveryCharge,
+    containerCharge,
     taxIncluded,
     serviceTaxPercent,
     roundOffManual,
@@ -661,6 +665,7 @@ export function ItemsPage() {
     setDiscountValue(Math.max(0, Number(order.discount_value) || 0));
     setDiscountReason(order.discount_reason || '');
     setDeliveryCharge(Math.max(0, Number(order.delivery_charge) || 0));
+    setContainerCharge(Math.max(0, Number(order.container_charge) || 0));
     setComment(order.notes || '');
     setTaxIncluded(Boolean(order.tax_included));
     if (order.service_charge != null && Number(order.service_charge) > 0 && Number(order.subtotal) > 0) {
@@ -1070,6 +1075,7 @@ export function ItemsPage() {
         tax_percent: mergeOrder ? Number(mergeOrder.tax_percent) || 0 : totals.effectiveTaxPercent,
         tax_included: mergeOrder ? Boolean(mergeOrder.tax_included) : taxIncluded,
         service_charge: mergeOrder ? Number(mergeOrder.service_charge) || 0 : totals.serviceTax,
+        container_charge: mergeOrder ? Math.max(0, Number(mergeOrder.container_charge) || 0) : containerCharge,
         round_off: mergeOrder ? Number(mergeOrder.round_off) || 0 : totals.roundOff,
       notes: mergeOrder ? mergeOrder.notes || undefined : comment || undefined,
         cancel_reason: options?.cancelReason,
@@ -1122,6 +1128,7 @@ export function ItemsPage() {
       discountValue,
       discountReason,
       deliveryCharge,
+      containerCharge,
       totals.effectiveTaxPercent,
       taxIncluded,
       totals.serviceTax,
@@ -2628,6 +2635,8 @@ export function ItemsPage() {
           }}
           deliveryCharge={deliveryCharge}
           onDeliveryChange={setDeliveryCharge}
+          containerCharge={containerCharge}
+          onContainerChange={setContainerCharge}
           taxIncluded={taxIncluded}
           onTaxIncludedChange={setTaxIncluded}
           serviceTaxPercent={serviceTaxPercent}

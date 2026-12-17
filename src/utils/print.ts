@@ -22,6 +22,7 @@ import {
 } from './escpos';
 import { buildBridgePrintPayload } from './printerDevice';
 import { formatGstRate, splitGst } from './gst';
+import { displayFiscalDocumentNo } from './orderDisplay';
 import {
   isKotPrinterForOrder,
   missingKotPrinterMessage,
@@ -501,7 +502,9 @@ function orderWithPrintTax(order: OrderRecord): OrderRecord {
   let taxAmount = Number(order.tax_amount) || 0;
 
   if (taxAmount <= 0 && taxPercent > 0 && taxable > 0) {
-    taxAmount = round2Money((taxable * taxPercent) / 100);
+    taxAmount = round2Money(
+      order.tax_included ? taxable - taxable / (1 + taxPercent / 100) : taxable * taxPercent / 100,
+    );
   }
 
   if (taxAmount === Number(order.tax_amount)) {
@@ -510,7 +513,8 @@ function orderWithPrintTax(order: OrderRecord): OrderRecord {
 
   const delivery = Number(order.delivery_charge) || 0;
   const service = Number(order.service_charge) || 0;
-  const beforeRound = round2Money(taxable + taxAmount + delivery + service);
+  const container = Number(order.container_charge) || 0;
+  const beforeRound = round2Money(taxable + (order.tax_included ? 0 : taxAmount) + delivery + service + container);
   const roundOff = round2Money(Math.round(beforeRound) - beforeRound);
   const total = round2Money(beforeRound + roundOff);
 
@@ -532,7 +536,7 @@ function round2Money(n: number) {
  */
 function resolveBillRoundOff(order: OrderRecord): number {
   const stored = Number(order.round_off);
-  if (Number.isFinite(stored) && Math.abs(stored) >= 0.005) {
+  if (order.round_off != null && Number.isFinite(stored)) {
     return round2Money(stored);
   }
 
@@ -541,8 +545,9 @@ function resolveBillRoundOff(order: OrderRecord): number {
   const tax = Number(order.tax_amount) || 0;
   const delivery = Number(order.delivery_charge) || 0;
   const service = Number(order.service_charge) || 0;
+  const container = Number(order.container_charge) || 0;
   const before = round2Money(
-    Math.max(0, subtotal - discount) + tax + delivery + service,
+    Math.max(0, subtotal - discount) + (order.tax_included ? 0 : tax) + delivery + service + container,
   );
   const total = Number(order.total) || 0;
   if (total > 0) {
@@ -563,6 +568,13 @@ function formatRoundOffAmount(roundOff: number): string {
 }
 
 function taxSplit(order: OrderRecord): { label: string; amount: number }[] {
+  const slabs = order.gst_slabs?.filter((slab) => Number(slab.tax) > 0);
+  if (slabs?.length) {
+    return slabs.flatMap((slab) => [
+      { label: `CGST ${formatGstRate(Number(slab.cgstPercent))}%`, amount: Number(slab.cgst) },
+      { label: `SGST ${formatGstRate(Number(slab.sgstPercent))}%`, amount: Number(slab.sgst) },
+    ]);
+  }
   const taxAmt = Number(order.tax_amount) || 0;
   if (taxAmt <= 0) return [];
   const pct = Number(order.tax_percent) || 0;
@@ -1420,7 +1432,7 @@ function buildBillReceiptLines(
   // time .............. Bill No.: N
   // Cashier: name
   // Token No.: kot_no list (e.g. 51,78,89)
-  const billNoLabel = `Bill No.: ${order.bill_no ?? order.order_no}`;
+  const billNoLabel = `Bill No.: ${displayFiscalDocumentNo(order)}`;
   const tokenNumbers = billTokenNumbers(order);
   pair(`Date: ${dateStr}`, typeRight, { rightBold: true });
   if (timeStr) {
@@ -1500,6 +1512,10 @@ function buildBillReceiptLines(
   }
   if (settingOn(settings, 'show_delivery_charge') && Number(order.delivery_charge) > 0) {
     moneyRow('Delivery', money(order.delivery_charge));
+  }
+  const containerCharge = Number(order.container_charge) || 0;
+  if (settingOn(settings, 'show_container_charge') && containerCharge > 0) {
+    moneyRow('Container Charge', money(containerCharge));
   }
 
   sep();
@@ -1857,7 +1873,7 @@ export async function printBill(
   }
   await dispatchPrint(
     printer,
-    `Bill ${order.bill_no ?? order.order_no}`,
+    `Bill ${displayFiscalDocumentNo(order)}`,
     body,
     escpos,
     { requestId: options?.requestId },
