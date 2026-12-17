@@ -510,8 +510,7 @@ function orderWithPrintTax(order: OrderRecord): OrderRecord {
 
   const delivery = Number(order.delivery_charge) || 0;
   const service = Number(order.service_charge) || 0;
-  const container = Number(order.container_charge) || 0;
-  const beforeRound = round2Money(taxable + taxAmount + delivery + service + container);
+  const beforeRound = round2Money(taxable + taxAmount + delivery + service);
   const roundOff = round2Money(Math.round(beforeRound) - beforeRound);
   const total = round2Money(beforeRound + roundOff);
 
@@ -542,9 +541,8 @@ function resolveBillRoundOff(order: OrderRecord): number {
   const tax = Number(order.tax_amount) || 0;
   const delivery = Number(order.delivery_charge) || 0;
   const service = Number(order.service_charge) || 0;
-  const container = Number(order.container_charge) || 0;
   const before = round2Money(
-    Math.max(0, subtotal - discount) + tax + delivery + service + container,
+    Math.max(0, subtotal - discount) + tax + delivery + service,
   );
   const total = Number(order.total) || 0;
   if (total > 0) {
@@ -1502,10 +1500,6 @@ function buildBillReceiptLines(
   }
   if (settingOn(settings, 'show_delivery_charge') && Number(order.delivery_charge) > 0) {
     moneyRow('Delivery', money(order.delivery_charge));
-  }
-  const containerCharge = Number(order.container_charge) || 0;
-  if (settingOn(settings, 'show_container_charge') && containerCharge > 0) {
-    moneyRow('Container Charge', money(containerCharge));
   }
 
   sep();

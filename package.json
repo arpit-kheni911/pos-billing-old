@@ -12,6 +12,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "preview": "vite preview",
+    "start": "node init && vite preview",
     "desktop:dev": "concurrently -k -n vite,electron -c cyan,magenta \"vite --host 127.0.0.1 --port 5173\" \"wait-on http://127.0.0.1:5173 && cross-env ELECTRON_RUN_AS_NODE= ELECTRON_DEV=1 VITE_DEV_SERVER_URL=http://127.0.0.1:5173 electron .\"",
     "desktop:build": "tsc -b && cross-env DESKTOP_BUILD=1 vite build",
     "desktop:start": "cross-env ELECTRON_RUN_AS_NODE= ELECTRON_DEV=0 electron .",

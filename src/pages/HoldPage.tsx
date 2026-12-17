@@ -96,7 +96,7 @@ export function HoldPage() {
     navigate('/items', { state: { orderId: order.id, fromHold: true } });
   };
 
-  const handleCancelConfirm = async (reason: string) => {
+  const handleCancelConfirm = async (reason: string, pin?: string) => {
     if (!cancelTarget) return;
     const trimmed = reason.trim();
     if (!trimmed) {
@@ -107,6 +107,7 @@ export function HoldPage() {
       await cancelOrder.mutateAsync({
         orderId: cancelTarget.id,
         reason: trimmed,
+        twoFactorPin: pin,
       });
       toast.error(`Cancelled ${cancelTarget.order_no}`);
       setCancelTarget(null);
@@ -178,9 +179,7 @@ export function HoldPage() {
         reasonPlaceholder="Why is this held bill being cancelled?"
         confirmLabel="Cancel order"
         loading={busy}
-        onConfirm={(reason) => {
-          void handleCancelConfirm(reason);
-        }}
+        onConfirm={handleCancelConfirm}
         onCancel={() => {
           if (busy) return;
           setCancelTarget(null);

@@ -2,11 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
-import {
-  clearBillingUser,
-  patchStationSession,
-  stationKicked,
-} from '../store/slices/authSlice';
+import { patchStationSession, stationKicked } from '../store/slices/authSlice';
 import { StationAuthAPI } from '../services/stationAuth';
 import { clearPersistedQueryCache } from '../services/queryClient';
 
@@ -15,15 +11,12 @@ const STATUS_MS = 20_000;
 
 /**
  * Keeps the station session alive and detects force-logout / kick from another PC.
- * Also clears the billing-user session when an admin resets that user's password.
  */
 export function StationSessionGuard({ children }: { children: React.ReactNode }) {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const stationToken = useAppSelector((s) => s.auth.stationToken);
-  const userToken = useAppSelector((s) => s.auth.token);
   const kicking = useRef(false);
-  const userKickInFlight = useRef(false);
 
   useEffect(() => {
     if (!stationToken) return;
@@ -35,15 +28,6 @@ export function StationSessionGuard({ children }: { children: React.ReactNode })
       dispatch(stationKicked());
       toast.error(message);
       navigate('/login-billing-station', { replace: true });
-    };
-
-    const handleBillingUserKick = async () => {
-      if (userKickInFlight.current || !userToken) return;
-      userKickInFlight.current = true;
-      await clearPersistedQueryCache().catch(() => undefined);
-      dispatch(clearBillingUser());
-      toast.error('Your password was reset. Please sign in again.');
-      navigate('/billing-user-login', { replace: true });
     };
 
     const beat = async () => {
@@ -65,9 +49,6 @@ export function StationSessionGuard({ children }: { children: React.ReactNode })
         if (data?.session) {
           dispatch(patchStationSession(data.session));
         }
-        if (userToken && data && data.billing_user_logged_in === false) {
-          await handleBillingUserKick();
-        }
       } catch (err: any) {
         const status = err?.response?.status;
         if (status === 401 || status === 403) {
@@ -87,7 +68,7 @@ export function StationSessionGuard({ children }: { children: React.ReactNode })
       window.clearInterval(heartbeatTimer);
       window.clearInterval(statusTimer);
     };
-  }, [stationToken, userToken, dispatch, navigate]);
+  }, [stationToken, dispatch, navigate]);
 
   return <>{children}</>;
 }
