@@ -8,6 +8,14 @@ export function displayOrderBillNo(order: Pick<OrderRecord, 'order_no' | 'bill_n
   return String(order.order_no ?? '');
 }
 
+/** Fiscal codes come from the backend. Older bills may only have numeric identifiers. */
+export function displayFiscalDocumentNo(
+  order: Pick<OrderRecord, 'bill_no' | 'bill_code' | 'order_no' | 'order_code'>,
+): string {
+  if (order.bill_no != null) return order.bill_code || String(order.bill_no);
+  return order.order_code || String(order.order_no ?? '');
+}
+
 export function displayOrderNo(order: Pick<OrderRecord, 'order_no'>): string {
   return String(order.order_no ?? '');
 }

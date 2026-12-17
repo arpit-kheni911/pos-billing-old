@@ -112,21 +112,24 @@ export function OrderTable({
 
               return (
                 <tr
-                  key={order.orderNo}
+                  key={order.id || order.orderNo}
                   className={`${styles.rowBg} text-gray-900 transition-colors h-[48px]`}
                 >
                   {/* Order No. */}
                   <td className="px-3 py-2 whitespace-nowrap">
                     <button
                       type="button"
-                      onClick={() => openBilling(order)}
+                      onClick={() =>
+                        order.status === 'Cancelled'
+                          ? onViewDetails(order)
+                          : openBilling(order)
+                      }
                       title={
                         order.status === 'Cancelled'
-                          ? 'View order'
+                          ? 'View order details'
                           : 'Open in billing'
                       }
-                      disabled={order.status === 'Cancelled'}
-                      className="underline text-blue-700 hover:text-blue-900 font-bold cursor-pointer outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="underline text-blue-700 hover:text-blue-900 font-bold cursor-pointer outline-none"
                     >
                       {order.orderNo}
                     </button>
@@ -212,14 +215,17 @@ export function OrderTable({
                   <td className="px-3 py-2 text-right tabular-nums">
                     <button
                       type="button"
-                      onClick={() => openBilling(order)}
+                      onClick={() =>
+                        order.status === 'Cancelled'
+                          ? onViewDetails(order)
+                          : openBilling(order)
+                      }
                       title={
                         order.status === 'Cancelled'
-                          ? 'View order'
+                          ? 'View order details'
                           : 'Open in billing'
                       }
-                      disabled={order.status === 'Cancelled'}
-                      className={`${styles.totalColor} cursor-pointer hover:opacity-80 outline-none disabled:opacity-50 disabled:cursor-not-allowed`}
+                      className={`${styles.totalColor} cursor-pointer hover:opacity-80 outline-none`}
                     >
                       {order.grandTotal.toFixed(2)}
                     </button>
@@ -274,7 +280,7 @@ export function OrderTable({
 
           return (
             <div
-              key={order.orderNo}
+              key={order.id || order.orderNo}
               className={`rounded-xl border border-gray-200 p-4 shadow-sm transition-all ${styles.rowBg} text-gray-900 flex flex-col gap-2.5`}
             >
               {/* Card Header: Order No & Status Badge */}
@@ -282,9 +288,17 @@ export function OrderTable({
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => openBilling(order)}
-                    disabled={order.status === 'Cancelled'}
-                    className="underline text-blue-800 hover:text-blue-900 font-extrabold text-[13px] text-left outline-none disabled:opacity-50"
+                    onClick={() =>
+                      order.status === 'Cancelled'
+                        ? onViewDetails(order)
+                        : openBilling(order)
+                    }
+                    title={
+                      order.status === 'Cancelled'
+                        ? 'View order details'
+                        : 'Open in billing'
+                    }
+                    className="underline text-blue-800 hover:text-blue-900 font-extrabold text-[13px] text-left outline-none cursor-pointer"
                   >
                     #{order.orderNo}
                   </button>
