@@ -1,6 +1,5 @@
-import { Printer, User, Phone, Calendar, Receipt, MapPin, FileText, Users } from 'lucide-react';
+import { Printer, User, Phone, Calendar, Receipt } from 'lucide-react';
 import type { Order } from './orderMockData';
-import { formatGstRate, splitGst } from '../../../utils/gst';
 import {
   Dialog,
   DialogCancelButton,
@@ -31,72 +30,13 @@ const discountLabel = (order: Order) => {
     : 'Discount Applied';
 };
 
-const taxRows = (order: Order): { label: string; amount: number }[] => {
-  if (!(order.tax > 0)) return [];
-  const slabs = (order.gstSlabs || []).filter(
-    (s) => s.tax > 0 || s.cgst > 0 || s.sgst > 0,
-  );
-  if (slabs.length > 0) {
-    const rows: { label: string; amount: number }[] = [];
-    for (const slab of slabs) {
-      const cgstPct = slab.cgstPercent || (slab.percent > 0 ? slab.percent / 2 : 0);
-      const sgstPct = slab.sgstPercent || (slab.percent > 0 ? slab.percent / 2 : 0);
-      rows.push(
-        {
-          label: cgstPct > 0 ? `CGST (${formatGstRate(cgstPct)}%)` : 'CGST',
-          amount: slab.cgst,
-        },
-        {
-          label: sgstPct > 0 ? `SGST (${formatGstRate(sgstPct)}%)` : 'SGST',
-          amount: slab.sgst,
-        },
-      );
-    }
-    return rows;
-  }
-  const pct = Number(order.taxPercent || 0);
-  const split = splitGst(pct, order.tax);
-  return [
-    {
-      label: split.cgstPercent > 0 ? `CGST (${formatGstRate(split.cgstPercent)}%)` : 'CGST',
-      amount: split.cgstAmount,
-    },
-    {
-      label: split.sgstPercent > 0 ? `SGST (${formatGstRate(split.sgstPercent)}%)` : 'SGST',
-      amount: split.sgstAmount,
-    },
-  ];
-};
-
-const formatSignedMoney = (value: number) => {
-  const abs = Math.abs(value).toFixed(2);
-  if (value > 0) return `+₹${abs}`;
-  if (value < 0) return `-₹${abs}`;
-  return `₹${abs}`;
-};
-
 export function OrderDetailsModal({ order, open, onClose, onPrint }: OrderDetailsModalProps) {
-  const taxes = order ? taxRows(order) : [];
-  const containerCharge = Number(order?.containerCharge || 0);
-  const deliveryCharge = Number(order?.deliveryCharge || 0);
-  const serviceCharge = Number(order?.serviceCharge || 0);
-  const roundOff = Number(order?.roundOff || 0);
-  const paidAmount = Number(order?.paidAmount || 0);
-  const waivedOff = Number(order?.waivedOffAmount || 0);
-  const balanceDue = order
-    ? Math.max(0, Math.round((order.grandTotal - paidAmount + waivedOff) * 100) / 100)
-    : 0;
-
   return (
     <Dialog
       open={open && !!order}
       onClose={onClose}
       title={order ? `Order Details - #${order.orderNo}` : 'Order Details'}
-      subtitle={
-        order
-          ? `Biller: ${order.biller}${order.captainName ? ` • Captain: ${order.captainName}` : ''} • Status: ${order.status}`
-          : undefined
-      }
+      subtitle={order ? `Biller: ${order.biller} • Status: ${order.status}` : undefined}
       size="xl"
       footerClassName="!justify-between sm:!justify-between"
       footer={
@@ -143,19 +83,7 @@ export function OrderDetailsModal({ order, open, onClose, onPrint }: OrderDetail
               </div>
             </div>
 
-            {(order.noOfPersons || 0) > 0 && (
-              <div className="flex items-center gap-2">
-                <Users className="w-4 h-4 text-[#7B1125]" />
-                <div>
-                  <span className="text-gray-500 block font-semibold text-[10px] uppercase tracking-wider">
-                    Guests
-                  </span>
-                  <span className="font-bold text-gray-800">{order.noOfPersons}</span>
-                </div>
-              </div>
-            )}
-
-            {(order.customerName || order.customerPhone || order.customerAddress || order.customerGstNo) && (
+            {(order.customerName || order.customerPhone) && (
               <>
                 <div className="col-span-2 h-px bg-gray-200 my-1" />
                 <div className="flex items-center gap-2">
@@ -180,43 +108,6 @@ export function OrderDetailsModal({ order, open, onClose, onPrint }: OrderDetail
                     </div>
                   </div>
                 )}
-                {order.customerAddress && (
-                  <div className="col-span-2 flex items-start gap-2">
-                    <MapPin className="w-4 h-4 text-[#7B1125] mt-0.5 shrink-0" />
-                    <div>
-                      <span className="text-gray-500 block font-semibold text-[10px] uppercase tracking-wider">
-                        Address
-                      </span>
-                      <span className="font-semibold text-gray-800">{order.customerAddress}</span>
-                    </div>
-                  </div>
-                )}
-                {order.customerGstNo && (
-                  <div className="col-span-2 flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-[#7B1125]" />
-                    <div>
-                      <span className="text-gray-500 block font-semibold text-[10px] uppercase tracking-wider">
-                        Customer GSTIN
-                      </span>
-                      <span className="font-bold text-gray-800">{order.customerGstNo}</span>
-                    </div>
-                  </div>
-                )}
-              </>
-            )}
-
-            {order.notes && (
-              <>
-                <div className="col-span-2 h-px bg-gray-200 my-1" />
-                <div className="col-span-2 flex items-start gap-2">
-                  <FileText className="w-4 h-4 text-[#7B1125] mt-0.5 shrink-0" />
-                  <div>
-                    <span className="text-gray-500 block font-semibold text-[10px] uppercase tracking-wider">
-                      Order Note
-                    </span>
-                    <span className="font-semibold text-gray-800">{order.notes}</span>
-                  </div>
-                </div>
               </>
             )}
           </div>
@@ -236,13 +127,30 @@ export function OrderDetailsModal({ order, open, onClose, onPrint }: OrderDetail
                 {order.items.map((item) => (
                   <div
                     key={item.id}
-                    className="px-3 py-2.5 grid grid-cols-[1fr_auto_auto_auto] gap-4 items-start text-[12px] text-gray-800"
+                    className={`px-3 py-2.5 grid grid-cols-[1fr_auto_auto_auto] gap-4 items-start text-[12px] text-gray-800 ${
+                      item.status === 'cancelled' ? 'bg-red-50/70' : ''
+                    }`}
                   >
                     <div className="flex flex-col min-w-0">
-                      <span className="font-bold truncate text-gray-900">{item.name}</span>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className={`font-bold truncate ${
+                            item.status === 'cancelled'
+                              ? 'text-gray-500 line-through'
+                              : 'text-gray-900'
+                          }`}
+                        >
+                          {item.name}
+                        </span>
+                        {item.status === 'cancelled' && (
+                          <span className="shrink-0 rounded bg-red-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-red-700">
+                            Cancelled
+                          </span>
+                        )}
+                      </div>
                       {item.note && (
                         <span className="text-[10px] text-[#7B1125] font-semibold italic mt-0.5">
-                          [Request: {item.note}]
+                          [{item.status === 'cancelled' ? 'Cancellation note' : 'Request'}: {item.note}]
                         </span>
                       )}
                     </div>
@@ -267,55 +175,17 @@ export function OrderDetailsModal({ order, open, onClose, onPrint }: OrderDetail
               </span>
             </div>
 
+            {order.tax > 0 && (
+              <div className="flex justify-between text-gray-600">
+                <span>GST (Tax)</span>
+                <span className="font-medium tabular-nums">₹{order.tax.toFixed(2)}</span>
+              </div>
+            )}
+
             {order.discount > 0 && (
-              <div className="space-y-0.5 text-emerald-700 font-medium">
-                <div className="flex justify-between">
-                  <span>{discountLabel(order)}</span>
-                  <span className="tabular-nums">- ₹{order.discount.toFixed(2)}</span>
-                </div>
-                {order.discountReason && (
-                  <p className="text-[11px] text-emerald-700/80 font-normal">
-                    Reason: {order.discountReason}
-                  </p>
-                )}
-              </div>
-            )}
-
-            {taxes.map((t, idx) => (
-              <div key={`${t.label}-${idx}`} className="flex justify-between text-gray-600">
-                <span>
-                  {t.label}
-                  {order.taxIncluded ? ' (Included)' : ''}
-                </span>
-                <span className="font-medium tabular-nums">₹{t.amount.toFixed(2)}</span>
-              </div>
-            ))}
-
-            {containerCharge > 0 && (
-              <div className="flex justify-between text-gray-600">
-                <span>Container Charge</span>
-                <span className="font-medium tabular-nums">₹{containerCharge.toFixed(2)}</span>
-              </div>
-            )}
-
-            {deliveryCharge > 0 && (
-              <div className="flex justify-between text-gray-600">
-                <span>Delivery Charge</span>
-                <span className="font-medium tabular-nums">₹{deliveryCharge.toFixed(2)}</span>
-              </div>
-            )}
-
-            {serviceCharge > 0 && (
-              <div className="flex justify-between text-gray-600">
-                <span>Service Tax</span>
-                <span className="font-medium tabular-nums">₹{serviceCharge.toFixed(2)}</span>
-              </div>
-            )}
-
-            {Math.abs(roundOff) >= 0.005 && (
-              <div className="flex justify-between text-gray-600">
-                <span>Round off</span>
-                <span className="font-medium tabular-nums">{formatSignedMoney(roundOff)}</span>
+              <div className="flex justify-between text-emerald-700 font-medium">
+                <span>{discountLabel(order)}</span>
+                <span className="tabular-nums">- ₹{order.discount.toFixed(2)}</span>
               </div>
             )}
 
@@ -332,44 +202,6 @@ export function OrderDetailsModal({ order, open, onClose, onPrint }: OrderDetail
               <span>Payment Type</span>
               <span className="uppercase font-bold tracking-wide">{order.paymentType}</span>
             </div>
-
-            {paidAmount > 0 && (
-              <div className="flex justify-between text-[11px] text-gray-600 font-medium">
-                <span>Paid Amount</span>
-                <span className="font-bold tabular-nums">₹{paidAmount.toFixed(2)}</span>
-              </div>
-            )}
-
-            {Math.abs(waivedOff) >= 0.005 && (
-              <div className="flex justify-between text-[11px] text-gray-600 font-medium">
-                <span>Waived / Adjusted</span>
-                <span className="font-bold tabular-nums">{formatSignedMoney(waivedOff)}</span>
-              </div>
-            )}
-
-            {balanceDue > 0.01 && order.status !== 'Cancelled' && (
-              <div className="flex justify-between text-[11px] text-amber-700 font-semibold">
-                <span>Balance Due</span>
-                <span className="font-bold tabular-nums">₹{balanceDue.toFixed(2)}</span>
-              </div>
-            )}
-
-            {order.payments && order.payments.length > 1 && (
-              <div className="pt-1 border-t border-gray-200/70 space-y-1">
-                {order.payments.map((p, idx) => (
-                  <div
-                    key={`${p.method}-${idx}`}
-                    className="flex justify-between text-[11px] text-gray-500"
-                  >
-                    <span>
-                      {p.method}
-                      {p.reference ? ` (${p.reference})` : ''}
-                    </span>
-                    <span className="tabular-nums">₹{p.amount.toFixed(2)}</span>
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
         </div>
       )}

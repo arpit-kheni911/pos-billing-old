@@ -265,8 +265,14 @@ export function useCancelOrder() {
   const outletId = useOutletId();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (args: { orderId: string; reason?: string }) => {
-      const res = await orderService.cancel(args.orderId, args.reason, outletId);
+    mutationFn: async (args: { orderId: string; reason?: string; twoFactorPin?: string }) => {
+      const res = await orderService.cancel(
+        args.orderId,
+        args.reason,
+        outletId,
+        'billing-delete',
+        args.twoFactorPin,
+      );
       return res.data;
     },
     onSuccess: () => {
@@ -284,6 +290,7 @@ export function useUpdateKotStatus() {
       kotId: string;
       status: 'preparing' | 'ready' | 'served' | 'cancelled';
       reason?: string;
+      twoFactorPin?: string;
     }) => {
       const res = await orderService.updateKotStatus(
         args.kotId,
@@ -291,6 +298,7 @@ export function useUpdateKotStatus() {
         outletId,
         'kot-update',
         args.reason,
+        args.twoFactorPin,
       );
       return res.data as { id: string; status: string };
     },
