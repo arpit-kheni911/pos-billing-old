@@ -55,6 +55,7 @@ export interface SaveOrderPayload {
   tax_included?: boolean;
   delivery_charge?: number;
   service_charge?: number;
+  container_charge?: number;
   /** Round-off amount (auto or billing-user override). Persisted on save. */
   round_off?: number;
   notes?: string;
@@ -92,6 +93,15 @@ export interface OrderItemRecord {
   modifiers?: OrderModifierRecord[];
 }
 
+export interface OrderGstSlabRecord {
+  percent: number;
+  tax: number;
+  cgst: number;
+  sgst: number;
+  cgstPercent: number;
+  sgstPercent: number;
+}
+
 export interface OrderRecord {
   id: string;
   outlet_id: string;
@@ -113,9 +123,13 @@ export interface OrderRecord {
   discount_reason?: string | null;
   tax_percent: number;
   tax_amount: number;
+  gst_slabs?: OrderGstSlabRecord[];
+  billing_user_name?: string | null;
+  settled_by_name?: string | null;
   tax_included?: boolean;
   delivery_charge: number;
   service_charge?: number;
+  container_charge?: number;
   round_off: number;
   total: number;
   paid_amount: number;
